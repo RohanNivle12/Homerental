@@ -7,11 +7,12 @@ export type PropertyType =
   | 'INDEPENDENT_HOUSE'
   | 'VILLA'
   | 'STUDIO'
-  | 'PENTHOUSE';
+  | 'PENTHOUSE'
+  | 'PG';
 
 export type FurnishingStatus = 'FURNISHED' | 'SEMI_FURNISHED' | 'UNFURNISHED';
 
-export type PropertyStatus = 'DRAFT' | 'AVAILABLE' | 'RENTED' | 'PAUSED';
+export type PropertyStatus = 'DRAFT' | 'AVAILABLE' | 'ACTIVE' | 'RENTED' | 'PAUSED' | 'INACTIVE';
 
 export type ModerationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
@@ -81,9 +82,34 @@ export interface Property {
   districtId?: string | null;
   subdistrictId?: string | null;
   villageId?: string | null;
+  localityId?: string | null;
+  manualDistrictName?: string | null;
+  manualTalukaName?: string | null;
+  manualVillageName?: string | null;
+  manualTownName?: string | null;
+  manualLocalityName?: string | null;
+  locationVerificationStatus?: 'VERIFIED' | 'UNVERIFIED' | 'REJECTED';
+  stateRel?: { id: string; name: string; lgdCode?: string | null } | null;
+  districtRel?: { id: string; name: string; lgdCode?: string | null; region?: string | null } | null;
+  subdistrictRel?: { id: string; name: string; lgdCode?: string | null } | null;
+  villageRel?: { id: string; name: string; lgdCode?: string | null } | null;
+  localityRel?: { id: string; name: string; pincode?: string | null } | null;
+  // PG and Accommodation Fields
+  accommodationType?: string | null;
+  pgSharingType?: string | null;
+  pgGender?: string | null;
+  pgFoodIncluded?: boolean;
+  pgFoodType?: string | null;
+  pgTotalBeds?: number | null;
+  pgAvailableBeds?: number | null;
+  pgAttachedBathroom?: boolean;
+  pgRules?: string | null;
   moderationStatus: ModerationStatus;
   rejectionReason?: string | null;
+  energyBillUrl?: string | null;
   viewsCount: number;
+  averageRating?: number;
+  reviewCount?: number;
   createdAt: string;
   updatedAt: string;
   images: PropertyImage[];
@@ -191,14 +217,22 @@ export interface SearchFilters {
   districtId?: string;
   subdistrictId?: string;
   villageId?: string;
+  localityId?: string;
+  locationText?: string;
   search?: string;
   minRent?: number;
   maxRent?: number;
   bedrooms?: string;
   bathrooms?: string;
   propertyType?: string;
+  accommodationType?: string;
+  pgGender?: string;
+  pgSharingType?: string;
+  pgFoodIncluded?: boolean;
   furnishing?: string;
   amenities?: string;
+  status?: 'AVAILABLE' | 'RENTED' | 'ALL';
+  includeRented?: boolean;
   sortBy?: 'newest' | 'rent_asc' | 'rent_desc' | 'area_desc';
   page?: number;
   limit?: number;
@@ -208,7 +242,9 @@ export interface SearchFilters {
 export interface State {
   id: string;
   code: string;
+  lgdCode?: string | null;
   name: string;
+  nameLocal?: string | null;
   type: 'STATE' | 'UT';
   _count?: {
     districts: number;
@@ -220,7 +256,12 @@ export interface District {
   id: string;
   stateId: string;
   name: string;
+  nameLocal?: string | null;
   headquarters?: string | null;
+  region?: string | null;
+  lgdCode?: string | null;
+  census2011Code?: string | null;
+  aliases?: string | null;
   _count?: {
     subdistricts: number;
     properties: number;
@@ -231,6 +272,10 @@ export interface Subdistrict {
   id: string;
   districtId: string;
   name: string;
+  nameLocal?: string | null;
+  lgdCode?: string | null;
+  census2011Code?: string | null;
+  aliases?: string | null;
   _count?: {
     villages: number;
     properties: number;
@@ -241,17 +286,31 @@ export interface Village {
   id: string;
   subdistrictId: string;
   name: string;
+  nameLocal?: string | null;
+  lgdCode?: string | null;
   isUrban: boolean;
   _count?: {
     properties: number;
   };
 }
 
+export interface Locality {
+  id: string;
+  districtId: string;
+  subdistrictId?: string | null;
+  villageId?: string | null;
+  name: string;
+  pincode?: string | null;
+  isVerified: boolean;
+}
+
 export interface LocationSearchResult {
-  type: 'STATE' | 'DISTRICT' | 'SUBDISTRICT' | 'VILLAGE' | 'PINCODE';
+  type: 'STATE' | 'DISTRICT' | 'SUBDISTRICT' | 'VILLAGE' | 'LOCALITY' | 'PINCODE' | 'MANUAL';
   id: string;
   name: string;
   breadcrumb: string;
+  level?: string;
+  status?: string;
   stateId?: string;
   stateName?: string;
   districtId?: string;
@@ -260,8 +319,170 @@ export interface LocationSearchResult {
   subdistrictName?: string;
   villageId?: string;
   villageName?: string;
+  localityId?: string;
+  locality?: string;
   pincode?: string;
   latitude?: number;
   longitude?: number;
+}
+
+export interface UnverifiedLocationEntry {
+  id: string;
+  level: 'DISTRICT' | 'TALUKA' | 'VILLAGE' | 'TOWN' | 'LOCALITY';
+  enteredName: string;
+  normalizedName: string;
+  correctedName?: string | null;
+  stateId?: string | null;
+  districtId?: string | null;
+  subdistrictId?: string | null;
+  villageId?: string | null;
+  pincode?: string | null;
+  propertyId?: string | null;
+  submissionCount: number;
+  status: 'UNVERIFIED' | 'APPROVED' | 'MATCHED' | 'REJECTED';
+  matchedLocationId?: string | null;
+  adminNotes?: string | null;
+  reviewedAt?: string | null;
+  createdAt: string;
+  stateRel?: { id: string; name: string; lgdCode?: string | null } | null;
+  districtRel?: { id: string; name: string; lgdCode?: string | null; region?: string | null } | null;
+  subdistrictRel?: { id: string; name: string; lgdCode?: string | null } | null;
+  villageRel?: { id: string; name: string; lgdCode?: string | null } | null;
+  reviewedBy?: { id: string; fullName: string; email: string } | null;
+  property?: {
+    id: string;
+    title: string;
+    city: string;
+    state: string;
+    postalCode: string;
+    manualDistrictName?: string | null;
+    manualTalukaName?: string | null;
+    manualVillageName?: string | null;
+    manualTownName?: string | null;
+    manualLocalityName?: string | null;
+    locationVerificationStatus?: string;
+    owner?: { id: string; fullName: string; email: string } | null;
+  } | null;
+  candidates?: Array<{ id: string; name: string; subtitle?: string }>;
+}
+
+export interface ReviewReply {
+  id: string;
+  replyText: string;
+  ownerName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PropertyReview {
+  id: string;
+  propertyId: string;
+  overallRating: number;
+  conditionRating: number;
+  locationRating: number;
+  cleanlinessRating: number;
+  communicationRating: number;
+  valueRating: number;
+  comment: string;
+  photoUrls: string[];
+  isVerifiedTenant: boolean;
+  verifiedVia?: string | null;
+  helpfulCount: number;
+  viewerMarkedHelpful?: boolean;
+  isOwnReview?: boolean;
+  moderationStatus?: 'PUBLISHED' | 'FLAGGED' | 'HIDDEN';
+  reviewerName?: string;
+  reviewerAvatarUrl?: string | null;
+  alreadyReportedByOwner?: boolean;
+  reply?: ReviewReply | null;
+  property?: {
+    id: string;
+    title: string;
+    locality: string;
+    city: string;
+    propertyType?: string;
+    images?: { url: string }[];
+  };
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PropertyReviewStats {
+  totalReviews: number;
+  averageRating: number;
+  verifiedCount: number;
+  distribution: Record<number, number>;
+  categoryAverages: {
+    condition: number;
+    location: number;
+    cleanliness: number;
+    communication: number;
+    value: number;
+  };
+}
+
+export interface ReviewViewerContext {
+  isAuthenticated: boolean;
+  isOwner: boolean;
+  hasReviewed: boolean;
+  canReview: boolean;
+  isVerifiedTenant: boolean;
+  verifiedVia?: string | null;
+  existingReview?: PropertyReview | null;
+}
+
+export type FeedbackCategory =
+  | 'WEBSITE_BUG'
+  | 'LISTING_PROBLEM'
+  | 'LOCATION_INCORRECT'
+  | 'SEARCH_FILTER_PROBLEM'
+  | 'MAP_PROBLEM'
+  | 'OWNER_EXPERIENCE'
+  | 'TENANT_EXPERIENCE'
+  | 'FEATURE_REQUEST'
+  | 'OTHER';
+
+export type FeedbackStatus =
+  | 'NEW'
+  | 'UNDER_REVIEW'
+  | 'IN_PROGRESS'
+  | 'RESOLVED'
+  | 'REJECTED';
+
+export interface FeedbackAttachment {
+  id: string;
+  mimeType?: string | null;
+  originalName?: string | null;
+  createdAt: string;
+}
+
+export interface FeedbackAdminNote {
+  id: string;
+  note: string;
+  createdAt: string;
+  admin?: { id: string; fullName: string };
+}
+
+export interface UserFeedback {
+  id: string;
+  userId?: string;
+  category: FeedbackCategory;
+  subject: string;
+  description: string;
+  contactPreference?: string | null;
+  status: FeedbackStatus;
+  adminReply?: string | null;
+  resolvedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  attachments?: FeedbackAttachment[];
+  adminNotes?: FeedbackAdminNote[];
+  user?: {
+    id: string;
+    fullName: string;
+    email: string;
+    phone?: string | null;
+    role: Role;
+  };
 }
 

@@ -4,6 +4,7 @@ import {
   getDistricts,
   getSubdistricts,
   getVillages,
+  getLocalities,
   searchLocations,
   lookupPincode,
   importLocations,
@@ -17,6 +18,7 @@ router.get('/states', getStates);
 router.get('/districts', getDistricts);
 router.get('/subdistricts', getSubdistricts);
 router.get('/villages', getVillages);
+router.get('/localities', getLocalities);
 router.get('/search', searchLocations);
 router.get('/pincode/:pincode', lookupPincode);
 router.get('/geocode', geocodeAddress);

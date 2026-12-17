@@ -72,18 +72,18 @@ describe('HomeFinder — Location Hierarchy & Account Upgrade Tests', () => {
       expect(res.body.success).toBe(true);
 
       const subNames = res.body.data.subdistricts.map((s: any) => s.name);
-      expect(subNames).toContain('Hatkanangale');
-      expect(subNames).toContain('Karveer');
+      expect(subNames).toContain('Hatkanangle');
+      expect(subNames).toContain('Karvir');
       expect(subNames).toContain('Shirol');
     });
 
-    it('GET /api/locations/villages should return settlements including Ichalkaranji in Hatkanangale taluka', async () => {
-      const hatkanangale = await prisma.subdistrict.findFirst({
-        where: { name: 'Hatkanangale' },
+    it('GET /api/locations/villages should return settlements including Ichalkaranji in Hatkanangle taluka', async () => {
+      const hatkanangle = await prisma.subdistrict.findFirst({
+        where: { name: 'Hatkanangle' },
       });
-      expect(hatkanangale).toBeDefined();
+      expect(hatkanangle).toBeDefined();
 
-      const res = await request(app).get(`/api/locations/villages?subdistrictId=${hatkanangale!.id}`);
+      const res = await request(app).get(`/api/locations/villages?subdistrictId=${hatkanangle!.id}`);
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
 
@@ -166,8 +166,8 @@ describe('HomeFinder — Location Hierarchy & Account Upgrade Tests', () => {
     it('POST /api/properties should successfully persist property with verified LGD location IDs', async () => {
       const mh = await prisma.state.findUnique({ where: { code: 'MH' } });
       const kolhapur = await prisma.district.findFirst({ where: { stateId: mh!.id, name: 'Kolhapur' } });
-      const hatkanangale = await prisma.subdistrict.findFirst({ where: { districtId: kolhapur!.id, name: 'Hatkanangale' } });
-      const ichalkaranji = await prisma.village.findFirst({ where: { subdistrictId: hatkanangale!.id, name: 'Ichalkaranji' } });
+      const hatkanangle = await prisma.subdistrict.findFirst({ where: { districtId: kolhapur!.id, name: 'Hatkanangle' } });
+      const ichalkaranji = await prisma.village.findFirst({ where: { subdistrictId: hatkanangle!.id, name: 'Ichalkaranji' } });
 
       const res = await request(app)
         .post('/api/properties')
@@ -183,7 +183,7 @@ describe('HomeFinder — Location Hierarchy & Account Upgrade Tests', () => {
           postalCode: '416115',
           stateId: mh!.id,
           districtId: kolhapur!.id,
-          subdistrictId: hatkanangale!.id,
+          subdistrictId: hatkanangle!.id,
           villageId: ichalkaranji!.id,
           latitude: 16.7005,
           longitude: 74.4623,

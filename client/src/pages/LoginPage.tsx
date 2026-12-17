@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Home, Eye, EyeOff, Lock, Mail, ArrowRight, AlertCircle } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, ArrowRight, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
+import { BrandLogo } from '../components/common/BrandLogo';
 
 export const LoginPage: React.FC = () => {
   const { login } = useAuth();
@@ -46,15 +47,10 @@ export const LoginPage: React.FC = () => {
     <div className="min-h-[85vh] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-gray-50">
       <div className="max-w-md w-full space-y-6">
         {/* Brand header */}
-        <div className="text-center space-y-2">
-          <Link to="/" className="inline-flex items-center gap-2">
-            <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-md">
-              <Home className="w-5 h-5" />
-            </div>
-            <span className="text-2xl font-bold tracking-tight text-slate-900">
-              Home<span className="text-blue-600">Finder</span>
-            </span>
-          </Link>
+        <div className="text-center space-y-3">
+          <div className="flex justify-center">
+            <BrandLogo size="lg" surface="light" />
+          </div>
           <h2 className="text-2xl font-extrabold text-slate-900">Welcome Back</h2>
           <p className="text-xs text-slate-500">
             Sign in to access your inquiries, scheduled visits, or property listings.

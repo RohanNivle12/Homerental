@@ -14,9 +14,20 @@ import {
   Edit,
   UploadCloud,
   Check,
+  Play,
+  Pause,
+  Home,
+  AlertTriangle,
+  FileText,
+  Shield,
+  X,
+  Star,
+  Flag,
 } from 'lucide-react';
-import { propertyApi, visitApi, inquiryApi, commonApi } from '../../services/api';
-import { Property, VisitRequest, Inquiry } from '../../types';
+import { propertyApi, visitApi, inquiryApi, commonApi, reviewApi } from '../../services/api';
+import { Property, VisitRequest, Inquiry, PropertyReview } from '../../types';
+import { StarRating } from '../../components/reviews/StarRating';
+import { BrandLogo } from '../../components/common/BrandLogo';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { useAuth } from '../../context/AuthContext';
 
@@ -39,6 +50,24 @@ export const OwnerDashboard: React.FC = () => {
   const [docUrl, setDocUrl] = useState('');
   const [verifMsg, setVerifMsg] = useState<string | null>(null);
 
+  // Property Activation / Rented state management
+  const [rentConfirmationProperty, setRentConfirmationProperty] = useState<Property | null>(null);
+  const [viewingEnergyBillUrl, setViewingEnergyBillUrl] = useState<string | null>(null);
+  const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+
+  // Owner Review Management state
+  const [ownerReviews, setOwnerReviews] = useState<PropertyReview[]>([]);
+  const [reviewSummaries, setReviewSummaries] = useState<
+    Array<{ propertyId: string; title: string; locality: string; city: string; totalReviews: number; averageRating: number }>
+  >([]);
+  const [reviewFilterPropertyId, setReviewFilterPropertyId] = useState<string>('');
+  const [replyingReviewId, setReplyingReviewId] = useState<string | null>(null);
+  const [reviewReplyDraft, setReviewReplyDraft] = useState('');
+  const [reportingReviewId, setReportingReviewId] = useState<string | null>(null);
+  const [reviewReportReason, setReviewReportReason] = useState('Inaccurate or fake review');
+  const [reviewReportDetails, setReviewReportDetails] = useState('');
+  const [reviewBanner, setReviewBanner] = useState<string | null>(null);
+
   const setTab = (tabName: string) => {
     setSearchParams({ tab: tabName });
   };
@@ -46,14 +75,17 @@ export const OwnerDashboard: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [pData, vData, iData] = await Promise.all([
+      const [pData, vData, iData, rData] = await Promise.all([
         propertyApi.getOwnerProperties(),
         visitApi.getOwnerVisits(),
         inquiryApi.getOwnerInquiries(),
+        reviewApi.getOwnerReviews({ propertyId: reviewFilterPropertyId || undefined, limit: 50 }),
       ]);
       setProperties(pData.properties || []);
       setVisits(vData.visits || []);
       setInquiries(iData.inquiries || []);
+      setOwnerReviews(rData.reviews || []);
+      setReviewSummaries(rData.propertySummaries || []);
     } catch (err) {
       console.error('Failed to load owner data:', err);
     } finally {
@@ -63,16 +95,19 @@ export const OwnerDashboard: React.FC = () => {
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [reviewFilterPropertyId]);
 
   const handleStatusChange = async (propertyId: string, newStatus: 'AVAILABLE' | 'RENTED' | 'PAUSED') => {
+    setActionLoadingId(propertyId);
     try {
-      await propertyApi.updateProperty(propertyId, { status: newStatus });
+      await propertyApi.updatePropertyStatus(propertyId, newStatus);
       setProperties((prev) =>
         prev.map((p) => (p.id === propertyId ? { ...p, status: newStatus } : p))
       );
     } catch (err: any) {
       alert(err.message || 'Failed to update property status.');
+    } finally {
+      setActionLoadingId(null);
     }
   };
 
@@ -158,12 +193,15 @@ export const OwnerDashboard: React.FC = () => {
             </div>
           </div>
 
-          <Link
-            to="/dashboard/owner/create-listing"
-            className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-500/20 flex items-center gap-2 shrink-0 self-start sm:self-auto"
-          >
-            <PlusCircle className="w-4 h-4" /> Add New Property Listing
-          </Link>
+          <div className="flex flex-wrap items-center gap-3 self-start sm:self-auto">
+            <BrandLogo size="xs" surface="light" className="hidden md:inline-flex" />
+            <Link
+              to="/dashboard/owner/create-listing"
+              className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-500/20 flex items-center gap-2 shrink-0"
+            >
+              <PlusCircle className="w-4 h-4" /> Add New Property Listing
+            </Link>
+          </div>
         </div>
 
         {/* Metrics Grid */}
@@ -264,6 +302,18 @@ export const OwnerDashboard: React.FC = () => {
           </button>
 
           <button
+            onClick={() => setTab('reviews')}
+            className={`pb-3 px-2 flex items-center gap-2 border-b-2 transition ${
+              activeTab === 'reviews'
+                ? 'border-blue-600 text-blue-600 font-bold'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <Star className="w-4 h-4" />
+            Reviews ({ownerReviews.length})
+          </button>
+
+          <button
             onClick={() => setTab('verification')}
             className={`pb-3 px-2 flex items-center gap-2 border-b-2 transition ${
               activeTab === 'verification'
@@ -309,6 +359,7 @@ export const OwnerDashboard: React.FC = () => {
                             <th className="p-4">Property</th>
                             <th className="p-4">Monthly Rent</th>
                             <th className="p-4">Status</th>
+                            <th className="p-4">Availability Controls</th>
                             <th className="p-4">Moderation</th>
                             <th className="p-4">Views</th>
                             <th className="p-4 text-right">Actions</th>
@@ -337,6 +388,16 @@ export const OwnerDashboard: React.FC = () => {
                                     <div className="text-[11px] text-slate-500">
                                       {prop.bedrooms} BHK • {prop.locality}, {prop.city}
                                     </div>
+                                    {prop.energyBillUrl && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setViewingEnergyBillUrl(prop.energyBillUrl!)}
+                                        className="inline-flex items-center gap-1 px-2 py-0.5 mt-1 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[10px] font-bold rounded border border-amber-200 transition"
+                                        title="View private energy bill verification document"
+                                      >
+                                        <Shield className="w-3 h-3 text-amber-600" /> Private Energy Bill Attached
+                                      </button>
+                                    )}
                                   </div>
                                 </div>
                               </td>
@@ -345,17 +406,101 @@ export const OwnerDashboard: React.FC = () => {
                                 ₹{Number(prop.monthlyRent).toLocaleString('en-IN')}/mo
                               </td>
 
+                              {/* Status Badge */}
                               <td className="p-4">
-                                <select
-                                  value={prop.status}
-                                  onChange={(e) => handleStatusChange(prop.id, e.target.value as any)}
-                                  className="px-2 py-1 bg-gray-100 font-semibold rounded-lg text-[11px] border border-gray-200 cursor-pointer"
-                                >
-                                  <option value="AVAILABLE">Active (Available)</option>
-                                  <option value="RENTED">Mark Rented</option>
-                                  <option value="PAUSED">Paused</option>
-                                  <option value="DRAFT">Draft</option>
-                                </select>
+                                {prop.status === 'AVAILABLE' ? (
+                                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 text-emerald-700 font-bold rounded-lg border border-emerald-200 text-xs">
+                                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                                    Active (Available)
+                                  </span>
+                                ) : prop.status === 'PAUSED' ? (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-50 text-amber-700 font-bold rounded-lg border border-amber-200 text-xs">
+                                    <Pause className="w-3 h-3" />
+                                    Inactive (Paused)
+                                  </span>
+                                ) : prop.status === 'RENTED' ? (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-purple-50 text-purple-700 font-bold rounded-lg border border-purple-200 text-xs">
+                                    <Home className="w-3 h-3" />
+                                    Rented Out
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-gray-100 text-gray-700 font-bold rounded-lg border border-gray-200 text-xs">
+                                    Draft
+                                  </span>
+                                )}
+                              </td>
+
+                              {/* Owner Quick Controls */}
+                              <td className="p-4">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {prop.status === 'AVAILABLE' && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        disabled={actionLoadingId === prop.id}
+                                        onClick={() => handleStatusChange(prop.id, 'PAUSED')}
+                                        className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold rounded-lg text-[11px] border border-amber-200 transition"
+                                        title="Temporarily deactivate listing from public search"
+                                      >
+                                        Deactivate
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={actionLoadingId === prop.id}
+                                        onClick={() => setRentConfirmationProperty(prop)}
+                                        className="px-2.5 py-1 bg-purple-50 hover:bg-purple-100 text-purple-800 font-semibold rounded-lg text-[11px] border border-purple-200 transition"
+                                        title="Mark as rented"
+                                      >
+                                        Mark Rented
+                                      </button>
+                                    </>
+                                  )}
+
+                                  {prop.status === 'PAUSED' && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        disabled={actionLoadingId === prop.id}
+                                        onClick={() => handleStatusChange(prop.id, 'AVAILABLE')}
+                                        className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold rounded-lg text-[11px] border border-emerald-200 flex items-center gap-1 transition"
+                                        title="Make listing active and visible again"
+                                      >
+                                        <Play className="w-3 h-3" /> Activate
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={actionLoadingId === prop.id}
+                                        onClick={() => setRentConfirmationProperty(prop)}
+                                        className="px-2.5 py-1 bg-purple-50 hover:bg-purple-100 text-purple-800 font-semibold rounded-lg text-[11px] border border-purple-200 transition"
+                                      >
+                                        Mark Rented
+                                      </button>
+                                    </>
+                                  )}
+
+                                  {prop.status === 'RENTED' && (
+                                    <button
+                                      type="button"
+                                      disabled={actionLoadingId === prop.id}
+                                      onClick={() => handleStatusChange(prop.id, 'AVAILABLE')}
+                                      className="px-3 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold rounded-lg text-[11px] border border-blue-200 flex items-center gap-1 transition"
+                                      title="Reactivate and re-list property as available for rent"
+                                    >
+                                      <Play className="w-3 h-3" /> Reactivate / Re-list
+                                    </button>
+                                  )}
+
+                                  {prop.status === 'DRAFT' && (
+                                    <button
+                                      type="button"
+                                      disabled={actionLoadingId === prop.id}
+                                      onClick={() => handleStatusChange(prop.id, 'AVAILABLE')}
+                                      className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold rounded-lg text-[11px] border border-emerald-200 flex items-center gap-1 transition"
+                                    >
+                                      <Play className="w-3 h-3" /> Publish
+                                    </button>
+                                  )}
+                                </div>
                               </td>
 
                               <td className="p-4">
@@ -381,6 +526,13 @@ export const OwnerDashboard: React.FC = () => {
 
                               <td className="p-4 text-right">
                                 <div className="flex items-center justify-end gap-2">
+                                  <Link
+                                    to={`/dashboard/owner/edit-listing/${prop.id}`}
+                                    className="p-1.5 hover:bg-blue-50 text-blue-600 rounded-lg"
+                                    title={prop.status === 'DRAFT' ? 'Continue Editing Draft' : 'Edit Listing'}
+                                  >
+                                    <Edit className="w-4 h-4" />
+                                  </Link>
                                   <Link
                                     to={`/properties/${prop.id}`}
                                     className="p-1.5 hover:bg-gray-100 rounded-lg text-slate-600"
@@ -661,6 +813,354 @@ export const OwnerDashboard: React.FC = () => {
                 )}
               </div>
             )}
+
+            {/* 5. Owner Review Management Tab */}
+            {activeTab === 'reviews' && (
+              <div className="space-y-6">
+                {reviewBanner && (
+                  <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl text-xs font-semibold flex justify-between items-center">
+                    <span>{reviewBanner}</span>
+                    <button type="button" onClick={() => setReviewBanner(null)}>
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+
+                {/* Per-property Rating Summary */}
+                {reviewSummaries.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {reviewSummaries.map((sum) => (
+                      <button
+                        key={sum.propertyId}
+                        type="button"
+                        onClick={() =>
+                          setReviewFilterPropertyId((prev) =>
+                            prev === sum.propertyId ? '' : sum.propertyId
+                          )
+                        }
+                        className={`text-left bg-white p-4 rounded-2xl border transition ${
+                          reviewFilterPropertyId === sum.propertyId
+                            ? 'border-blue-500 ring-2 ring-blue-500/20'
+                            : 'border-gray-200 hover:border-blue-200'
+                        }`}
+                      >
+                        <div className="font-bold text-slate-900 text-sm truncate">{sum.title}</div>
+                        <div className="text-[11px] text-slate-500 truncate">
+                          {sum.locality}, {sum.city}
+                        </div>
+                        <div className="mt-2.5 flex items-center justify-between">
+                          <span className="flex items-center gap-1 text-sm font-black text-slate-900">
+                            <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+                            {sum.totalReviews > 0 ? sum.averageRating.toFixed(1) : '—'}
+                          </span>
+                          <span className="text-xs text-slate-500 font-semibold">
+                            {sum.totalReviews} {sum.totalReviews === 1 ? 'review' : 'reviews'}
+                          </span>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="font-bold text-slate-900 text-sm">
+                    Tenant Reviews {reviewFilterPropertyId ? '(Filtered)' : ''}
+                  </h3>
+                  <select
+                    value={reviewFilterPropertyId}
+                    onChange={(e) => setReviewFilterPropertyId(e.target.value)}
+                    className="text-xs font-semibold bg-white border border-gray-200 rounded-xl px-3 py-2"
+                  >
+                    <option value="">All My Properties</option>
+                    {reviewSummaries.map((s) => (
+                      <option key={s.propertyId} value={s.propertyId}>
+                        {s.title} ({s.totalReviews})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {ownerReviews.length === 0 ? (
+                  <div className="bg-white p-12 rounded-3xl border border-gray-200 text-center space-y-2">
+                    <Star className="w-10 h-10 text-gray-300 mx-auto" />
+                    <h4 className="text-base font-bold text-slate-800">No Tenant Reviews Yet</h4>
+                    <p className="text-xs text-slate-500">
+                      Reviews left by tenants who visited or inquired on your properties will appear here.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {ownerReviews.map((r) => (
+                      <div
+                        key={r.id}
+                        className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs space-y-3"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <Link
+                              to={`/properties/${r.propertyId}`}
+                              className="font-bold text-slate-900 hover:text-blue-600 text-sm"
+                            >
+                              {r.property?.title || 'Rental Property'}
+                            </Link>
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mt-0.5">
+                              <span>By <strong>{r.reviewerName}</strong></span>
+                              {r.isVerifiedTenant && (
+                                <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 rounded-full text-[10px] font-bold">
+                                  Verified Tenant
+                                </span>
+                              )}
+                              <span>• {new Date(r.createdAt).toLocaleDateString('en-IN')}</span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <StarRating value={r.overallRating} readOnly size="sm" />
+                            <span className="font-bold text-xs text-slate-900">{r.overallRating}/5</span>
+                          </div>
+                        </div>
+
+                        <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+                          {r.comment}
+                        </p>
+
+                        {r.reply && replyingReviewId !== r.id && (
+                          <div className="p-3 bg-blue-50/70 border border-blue-100 rounded-xl text-xs space-y-1">
+                            <div className="font-bold text-blue-900">Your Reply</div>
+                            <p className="text-slate-700">{r.reply.replyText}</p>
+                          </div>
+                        )}
+
+                        {replyingReviewId === r.id ? (
+                          <div className="space-y-2 bg-slate-50 p-3.5 rounded-xl">
+                            <textarea
+                              rows={3}
+                              value={reviewReplyDraft}
+                              onChange={(e) => setReviewReplyDraft(e.target.value)}
+                              placeholder="Write a helpful, professional response to this tenant..."
+                              className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs"
+                            />
+                            <div className="flex justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReplyingReviewId(null);
+                                  setReviewReplyDraft('');
+                                }}
+                                className="px-3 py-1.5 text-xs font-semibold text-slate-600"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await reviewApi.replyToReview(r.id, reviewReplyDraft);
+                                    setReplyingReviewId(null);
+                                    setReviewReplyDraft('');
+                                    setReviewBanner('Your reply was published and the tenant has been notified.');
+                                    await loadData();
+                                  } catch (err: any) {
+                                    alert(err?.message || 'Failed to publish reply.');
+                                  }
+                                }}
+                                className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold"
+                              >
+                                Post Reply
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100 text-xs">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReplyingReviewId(r.id);
+                                setReviewReplyDraft(r.reply?.replyText || '');
+                              }}
+                              className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-xl font-bold"
+                            >
+                              {r.reply ? 'Edit Your Reply' : 'Reply to Review'}
+                            </button>
+
+                            {r.alreadyReportedByOwner ? (
+                              <span className="text-[11px] font-semibold text-amber-700">
+                                Reported to Moderation
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setReportingReviewId(r.id)}
+                                className="px-3 py-1.5 text-slate-500 hover:text-rose-600 font-semibold flex items-center gap-1"
+                              >
+                                <Flag className="w-3.5 h-3.5" /> Report Abuse / Fake
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {reportingReviewId && (
+                  <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+                    <div className="bg-white w-full max-w-md rounded-3xl p-6 space-y-4 shadow-xl">
+                      <div className="flex items-center justify-between">
+                        <h4 className="font-bold text-slate-900 text-base">Report Review for Moderation</h4>
+                        <button type="button" onClick={() => setReportingReviewId(null)}>
+                          <X className="w-5 h-5 text-slate-400" />
+                        </button>
+                      </div>
+                      <p className="text-xs text-slate-500">
+                        Owners cannot delete negative reviews directly. Reporting flags the review for platform moderator review.
+                      </p>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Reason *</label>
+                        <select
+                          value={reviewReportReason}
+                          onChange={(e) => setReviewReportReason(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs"
+                        >
+                          <option value="Inaccurate or fake review">Inaccurate or fake review</option>
+                          <option value="Abusive or defamatory content">Abusive or defamatory content</option>
+                          <option value="Spam or competitor sabotage">Spam or competitor sabotage</option>
+                          <option value="User never visited or contacted">User never visited or contacted</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Additional Details</label>
+                        <textarea
+                          rows={3}
+                          value={reviewReportDetails}
+                          onChange={(e) => setReviewReportDetails(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs"
+                          placeholder="Explain why this review violates HomeFinder guidelines..."
+                        />
+                      </div>
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setReportingReviewId(null)}
+                          className="px-4 py-2 text-xs font-bold text-slate-600"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await reviewApi.reportReview(
+                                reportingReviewId,
+                                reviewReportReason,
+                                reviewReportDetails || undefined
+                              );
+                              setReportingReviewId(null);
+                              setReviewReportDetails('');
+                              setReviewBanner('Review reported to platform administrators.');
+                              await loadData();
+                            } catch (err: any) {
+                              alert(err?.message || 'Failed to report review.');
+                            }
+                          }}
+                          className="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold"
+                        >
+                          Submit Report
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+        {/* Confirmation Modal for Marking Property as Rented */}
+        {rentConfirmationProperty && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+            <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-gray-100 space-y-5 animate-in fade-in zoom-in-95 duration-150">
+              <div className="w-12 h-12 rounded-2xl bg-purple-100 text-purple-700 flex items-center justify-center">
+                <Home className="w-6 h-6" />
+              </div>
+
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">Mark Property as Rented?</h3>
+                <p className="text-xs text-slate-600 mt-2 leading-relaxed">
+                  You are marking <strong className="text-slate-800">"{rentConfirmationProperty.title}"</strong> as rented.
+                </p>
+                <div className="mt-3 p-3 bg-purple-50 rounded-xl border border-purple-100 text-[11px] text-purple-800 space-y-1">
+                  <div className="font-semibold flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 text-purple-600 shrink-0" /> Important Effects:
+                  </div>
+                  <ul className="list-disc list-inside text-slate-600 space-y-0.5">
+                    <li>Hidden immediately from Explore Rentals & Maps</li>
+                    <li>Excluded from all tenant search results</li>
+                    <li>You can reactivate and re-list it anytime from this dashboard</li>
+                  </ul>
+                </div>
+              </div>
+
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setRentConfirmationProperty(null)}
+                  className="flex-1 py-2.5 px-4 rounded-xl border border-gray-300 text-slate-700 text-xs font-bold hover:bg-gray-50 transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleStatusChange(rentConfirmationProperty.id, 'RENTED');
+                    setRentConfirmationProperty(null);
+                  }}
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold shadow-md shadow-purple-700/20 transition"
+                >
+                  Confirm: Mark Rented
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Private Energy Bill Viewer Modal */}
+        {viewingEnergyBillUrl && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+            <div className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-gray-100 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+              <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                <div className="flex items-center gap-2">
+                  <Shield className="w-5 h-5 text-amber-600" />
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">Private Energy Bill Verification</h3>
+                    <p className="text-[11px] text-slate-500">Confidential document — visible only to you and administrators</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setViewingEnergyBillUrl(null)}
+                  className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-gray-100 transition"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="rounded-2xl overflow-hidden border border-gray-200 bg-slate-50 flex items-center justify-center max-h-[60vh]">
+                <img
+                  src={viewingEnergyBillUrl}
+                  alt="Private Energy Bill"
+                  className="w-full h-auto max-h-[60vh] object-contain"
+                />
+              </div>
+
+              <div className="flex justify-end pt-2">
+                <button
+                  type="button"
+                  onClick={() => setViewingEnergyBillUrl(null)}
+                  className="py-2 px-5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition"
+                >
+                  Close Document
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>

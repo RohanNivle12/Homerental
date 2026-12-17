@@ -12,9 +12,14 @@ import {
   Building,
   Key,
   Lock,
+  Star,
+  Edit3,
+  Trash2,
 } from 'lucide-react';
-import { visitApi, favoriteApi, inquiryApi, authApi } from '../../services/api';
-import { VisitRequest, Property, Inquiry } from '../../types';
+import { visitApi, favoriteApi, inquiryApi, authApi, reviewApi } from '../../services/api';
+import { VisitRequest, Property, Inquiry, PropertyReview } from '../../types';
+import { StarRating } from '../../components/reviews/StarRating';
+import { BrandLogo } from '../../components/common/BrandLogo';
 import { PropertyCard } from '../../components/property/PropertyCard';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { useAuth } from '../../context/AuthContext';
@@ -27,6 +32,11 @@ export const TenantDashboard: React.FC = () => {
   const [visits, setVisits] = useState<VisitRequest[]>([]);
   const [favorites, setFavorites] = useState<Property[]>([]);
   const [inquiries, setInquiries] = useState<Inquiry[]>([]);
+  const [myReviews, setMyReviews] = useState<PropertyReview[]>([]);
+  const [editingReviewId, setEditingReviewId] = useState<string | null>(null);
+  const [editReviewComment, setEditReviewComment] = useState('');
+  const [editReviewRating, setEditReviewRating] = useState(5);
+  const [reviewMsg, setReviewMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Profile Form state
@@ -44,14 +54,16 @@ export const TenantDashboard: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [vData, fData, iData] = await Promise.all([
+      const [vData, fData, iData, rData] = await Promise.all([
         visitApi.getTenantVisits(),
         favoriteApi.getFavorites(),
         inquiryApi.getTenantInquiries(),
+        reviewApi.getMyReviews({ limit: 50 }),
       ]);
       setVisits(vData.visits || []);
       setFavorites(fData.favorites || []);
       setInquiries(iData.inquiries || []);
+      setMyReviews(rData.reviews || []);
     } catch (err) {
       console.error('Failed to load tenant dashboard data:', err);
     } finally {
@@ -151,12 +163,15 @@ export const TenantDashboard: React.FC = () => {
             </div>
           </div>
 
-          <Link
-            to="/search"
-            className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-md shadow-blue-500/20 flex items-center gap-2 shrink-0 self-start sm:self-auto"
-          >
-            Explore More Homes
-          </Link>
+          <div className="flex flex-wrap items-center gap-3 self-start sm:self-auto">
+            <BrandLogo size="xs" surface="light" className="hidden md:inline-flex" />
+            <Link
+              to="/search"
+              className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-md shadow-blue-500/20 flex items-center gap-2 shrink-0"
+            >
+              Explore More Homes
+            </Link>
+          </div>
         </div>
 
         {/* Metric Cards */}
@@ -237,6 +252,18 @@ export const TenantDashboard: React.FC = () => {
           >
             <MessageSquare className="w-4 h-4" />
             Inquiries ({inquiries.length})
+          </button>
+
+          <button
+            onClick={() => setTab('reviews')}
+            className={`pb-3 px-2 flex items-center gap-2 border-b-2 transition ${
+              activeTab === 'reviews'
+                ? 'border-blue-600 text-blue-600 font-bold'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <Star className="w-4 h-4" />
+            My Reviews ({myReviews.length})
           </button>
 
           <button
@@ -423,7 +450,164 @@ export const TenantDashboard: React.FC = () => {
               </div>
             )}
 
-            {/* 4. Profile & Security Tab */}
+            {/* 4. My Reviews Tab */}
+            {activeTab === 'reviews' && (
+              <div className="space-y-4">
+                {reviewMsg && (
+                  <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl text-xs font-semibold">
+                    {reviewMsg}
+                  </div>
+                )}
+
+                {myReviews.length === 0 ? (
+                  <div className="bg-white p-12 rounded-3xl border border-gray-200 text-center space-y-3">
+                    <Star className="w-10 h-10 text-gray-300 mx-auto" />
+                    <h3 className="text-base font-bold text-slate-800">No Property Reviews Submitted</h3>
+                    <p className="text-xs text-slate-500">
+                      Visit a rental home or review properties you know from their property details page.
+                    </p>
+                    <Link
+                      to="/search"
+                      className="inline-block px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-semibold"
+                    >
+                      Explore Properties
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {myReviews.map((r) => (
+                      <div
+                        key={r.id}
+                        className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs space-y-3"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <Link
+                              to={`/properties/${r.propertyId}`}
+                              className="font-bold text-slate-900 hover:text-blue-600 text-sm"
+                            >
+                              {r.property?.title || 'Rental Property'}
+                            </Link>
+                            <div className="text-xs text-slate-500">
+                              {r.property?.locality}, {r.property?.city}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                r.moderationStatus === 'PUBLISHED'
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : r.moderationStatus === 'FLAGGED'
+                                  ? 'bg-amber-50 text-amber-700'
+                                  : 'bg-rose-50 text-rose-700'
+                              }`}
+                            >
+                              {r.moderationStatus}
+                            </span>
+                            <StarRating value={r.overallRating} readOnly size="sm" />
+                          </div>
+                        </div>
+
+                        {editingReviewId === r.id ? (
+                          <div className="space-y-3 bg-slate-50 p-4 rounded-xl">
+                            <div className="flex items-center gap-3">
+                              <span className="text-xs font-bold text-slate-700">Overall Rating:</span>
+                              <StarRating
+                                value={editReviewRating}
+                                onChange={setEditReviewRating}
+                                size="md"
+                              />
+                            </div>
+                            <textarea
+                              rows={3}
+                              value={editReviewComment}
+                              onChange={(e) => setEditReviewComment(e.target.value)}
+                              className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs"
+                            />
+                            <div className="flex gap-2 justify-end">
+                              <button
+                                type="button"
+                                onClick={() => setEditingReviewId(null)}
+                                className="px-3 py-1.5 text-xs font-semibold text-slate-600"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await reviewApi.updateReview(r.id, {
+                                      overallRating: editReviewRating,
+                                      comment: editReviewComment,
+                                    });
+                                    setEditingReviewId(null);
+                                    setReviewMsg('Review updated successfully!');
+                                    await loadData();
+                                  } catch (err: any) {
+                                    alert(err?.message || 'Failed to update review.');
+                                  }
+                                }}
+                                className="px-4 py-1.5 bg-blue-600 text-white rounded-xl text-xs font-bold"
+                              >
+                                Save Review
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+                            {r.comment}
+                          </p>
+                        )}
+
+                        {r.reply && (
+                          <div className="p-3 bg-blue-50/70 border border-blue-100 rounded-xl text-xs space-y-1">
+                            <div className="font-bold text-blue-900">
+                              Owner Reply ({r.reply.ownerName})
+                            </div>
+                            <p className="text-slate-700">{r.reply.replyText}</p>
+                          </div>
+                        )}
+
+                        <div className="flex items-center justify-between text-[11px] text-slate-400 pt-2 border-t border-gray-100">
+                          <span>Submitted {new Date(r.createdAt).toLocaleDateString('en-IN')}</span>
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingReviewId(r.id);
+                                setEditReviewRating(r.overallRating);
+                                setEditReviewComment(r.comment);
+                              }}
+                              className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-semibold flex items-center gap-1"
+                            >
+                              <Edit3 className="w-3 h-3" /> Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!window.confirm('Delete this review permanently?')) return;
+                                try {
+                                  await reviewApi.deleteReview(r.id);
+                                  setReviewMsg('Review deleted.');
+                                  await loadData();
+                                } catch (err: any) {
+                                  alert(err?.message || 'Failed to delete review.');
+                                }
+                              }}
+                              className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg font-semibold flex items-center gap-1"
+                            >
+                              <Trash2 className="w-3 h-3" /> Delete
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 5. Profile & Security Tab */}
             {activeTab === 'profile' && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {/* Profile Form */}

@@ -17,6 +17,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { authApi } from '../services/api';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
+import { FeedbackCenter } from '../components/feedback/FeedbackCenter';
 
 export const AccountPage: React.FC = () => {
   const { user, updateUser, refreshSession, logout, isAdmin, isOwner } = useAuth();
@@ -358,6 +359,11 @@ export const AccountPage: React.FC = () => {
               </button>
             </div>
           </form>
+        </div>
+
+        {/* Account Application Feedback & Suggestions Section */}
+        <div id="feedback-section">
+          <FeedbackCenter />
         </div>
       </div>
     </div>

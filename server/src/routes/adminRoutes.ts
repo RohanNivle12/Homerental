@@ -5,11 +5,19 @@ import {
   updateUserStatus,
   getAdminProperties,
   updatePropertyModeration,
+  updateAdminPropertyStatus,
   getAdminReports,
   updateReportStatus,
   getOwnerVerifications,
   updateOwnerVerification,
   getAuditLogs,
+  getUnverifiedLocations,
+  verifyManualLocation,
+  getAdminReviews,
+  moderateAdminReview,
+  getAdminFeedback,
+  getAdminFeedbackById,
+  updateAdminFeedback,
 } from '../controllers/adminController';
 import { authenticate, requireRole } from '../middleware/authMiddleware';
 
@@ -23,10 +31,18 @@ router.get('/users', getUsers);
 router.patch('/users/:id/status', updateUserStatus);
 router.get('/properties', getAdminProperties);
 router.patch('/properties/:id/moderation', updatePropertyModeration);
+router.patch('/properties/:id/status', updateAdminPropertyStatus);
 router.get('/reports', getAdminReports);
 router.patch('/reports/:id', updateReportStatus);
 router.get('/owner-verifications', getOwnerVerifications);
 router.patch('/owner-verifications/:id', updateOwnerVerification);
 router.get('/audit-logs', getAuditLogs);
+router.get('/locations/unverified', getUnverifiedLocations);
+router.patch('/locations/:id/verify', verifyManualLocation);
+router.get('/reviews', getAdminReviews);
+router.patch('/reviews/:id/moderate', moderateAdminReview);
+router.get('/feedback', getAdminFeedback);
+router.get('/feedback/:id', getAdminFeedbackById);
+router.patch('/feedback/:id', updateAdminFeedback);
 
 export default router;

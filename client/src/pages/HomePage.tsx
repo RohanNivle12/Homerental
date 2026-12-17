@@ -90,10 +90,16 @@ export const HomePage: React.FC = () => {
     setKeyword(item.name);
     const params = new URLSearchParams();
     if (item.stateId) params.append('stateId', item.stateId);
+    if (item.stateName) params.append('state', item.stateName);
     if (item.districtId) params.append('districtId', item.districtId);
+    if (item.districtName) params.append('districtName', item.districtName);
     if (item.subdistrictId) params.append('subdistrictId', item.subdistrictId);
+    if (item.subdistrictName) params.append('subdistrictName', item.subdistrictName);
     if (item.villageId) params.append('villageId', item.villageId);
-    if (item.pincode) params.append('pincode', item.pincode);
+    if (item.villageName) params.append('villageName', item.villageName);
+    if (item.localityId) params.append('localityId', item.localityId);
+    if (item.locality) params.append('locality', item.locality);
+    if (item.pincode) params.append('postalCode', item.pincode);
     if (bedrooms) params.append('bedrooms', bedrooms);
     if (maxRent) params.append('maxRent', maxRent);
 

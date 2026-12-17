@@ -11,6 +11,7 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:push": "prisma db push",
     "prisma:seed": "ts-node prisma/seed.ts",
+    "import:mh-lgd": "ts-node src/scripts/importMaharashtraLgd.ts",
     "test": "vitest run"
   },
   "dependencies": {

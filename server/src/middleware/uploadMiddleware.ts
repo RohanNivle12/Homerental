@@ -24,7 +24,9 @@ const fileFilter = (
   cb: multer.FileFilterCallback
 ) => {
   const allowedMimeTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'];
-  if (allowedMimeTypes.includes(file.mimetype)) {
+  const allowedExts = ['.jpg', '.jpeg', '.png', '.webp'];
+  const ext = path.extname(file.originalname || '').toLowerCase();
+  if (allowedMimeTypes.includes(file.mimetype) && allowedExts.includes(ext)) {
     cb(null, true);
   } else {
     cb(new Error('Only JPEG, PNG, and WebP image formats are permitted'));
@@ -36,6 +38,33 @@ export const uploadImages = multer({
   limits: {
     fileSize: 5 * 1024 * 1024, // 5MB per file
     files: 10, // Max 10 images at once
+  },
+  fileFilter,
+});
+
+export const uploadSingleEnergyBill = multer({
+  storage,
+  limits: {
+    fileSize: 5 * 1024 * 1024, // 5MB maximum
+    files: 1,
+  },
+  fileFilter,
+});
+
+export const uploadReviewPhotos = multer({
+  storage,
+  limits: {
+    fileSize: 5 * 1024 * 1024, // 5MB max per review photo
+    files: 5,
+  },
+  fileFilter,
+});
+
+export const uploadFeedbackAttachments = multer({
+  storage,
+  limits: {
+    fileSize: 5 * 1024 * 1024, // 5MB max per feedback attachment
+    files: 3,
   },
   fileFilter,
 });

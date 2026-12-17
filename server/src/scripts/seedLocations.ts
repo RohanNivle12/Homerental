@@ -308,11 +308,182 @@ const INDIA_LOCATIONS: StateData[] = [
           { name: 'Rahata', villages: [{ name: 'Shirdi', isUrban: true }] },
         ],
       },
+      {
+        name: 'Nanded',
+        headquarters: 'Nanded',
+        subdistricts: [
+          {
+            name: 'Nanded',
+            villages: [
+              { name: 'Nanded City', isUrban: true },
+              { name: 'Nanded Waghala', isUrban: true },
+              { name: 'CIDCO', isUrban: true },
+              { name: 'Taroda', isUrban: true },
+              { name: 'Vishnupuri', isUrban: true },
+              { name: 'Anand Nagar', isUrban: true },
+              { name: 'Workshop', isUrban: true },
+              { name: 'Dhanegaon', isUrban: false },
+              { name: 'Wasarni', isUrban: false },
+              { name: 'Tugaon', isUrban: false },
+            ],
+          },
+          {
+            name: 'Ardhapur',
+            villages: [
+              { name: 'Ardhapur', isUrban: true },
+              { name: 'Dabhad', isUrban: false },
+              { name: 'Malegaon', isUrban: false },
+              { name: 'Loni', isUrban: false },
+              { name: 'Pangri', isUrban: false },
+            ],
+          },
+          {
+            name: 'Bhokar',
+            villages: [
+              { name: 'Bhokar', isUrban: true },
+              { name: 'Matul', isUrban: false },
+              { name: 'Pardi', isUrban: false },
+              { name: 'Kini', isUrban: false },
+              { name: 'Somthana', isUrban: false },
+            ],
+          },
+          {
+            name: 'Biloli',
+            villages: [
+              { name: 'Biloli', isUrban: true },
+              { name: 'Kundalwadi', isUrban: true },
+              { name: 'Badur', isUrban: false },
+              { name: 'Dhangarwadi', isUrban: false },
+              { name: 'Kasrali', isUrban: false },
+            ],
+          },
+          {
+            name: 'Deglur',
+            villages: [
+              { name: 'Deglur', isUrban: true },
+              { name: 'Karadkhed', isUrban: false },
+              { name: 'Shahapur', isUrban: false },
+              { name: 'Hanegaon', isUrban: false },
+              { name: 'Benzarga', isUrban: false },
+            ],
+          },
+          {
+            name: 'Dharmabad',
+            villages: [
+              { name: 'Dharmabad', isUrban: true },
+              { name: 'Karegaon', isUrban: false },
+              { name: 'Chincholi', isUrban: false },
+              { name: 'Patoda', isUrban: false },
+              { name: 'Samapur', isUrban: false },
+            ],
+          },
+          {
+            name: 'Hadgaon',
+            villages: [
+              { name: 'Hadgaon', isUrban: true },
+              { name: 'Tamsa', isUrban: true },
+              { name: 'Nivgha', isUrban: false },
+              { name: 'Pardi', isUrban: false },
+              { name: 'Rohi', isUrban: false },
+            ],
+          },
+          {
+            name: 'Himayatnagar',
+            villages: [
+              { name: 'Himayatnagar', isUrban: true },
+              { name: 'Sarsam', isUrban: false },
+              { name: 'Parmeshwar', isUrban: false },
+              { name: 'Wadhona', isUrban: false },
+              { name: 'Siranjani', isUrban: false },
+            ],
+          },
+          {
+            name: 'Kandhar',
+            villages: [
+              { name: 'Kandhar', isUrban: true },
+              { name: 'Barul', isUrban: false },
+              { name: 'Usman Nagar', isUrban: false },
+              { name: 'Kurula', isUrban: false },
+              { name: 'Shekapur', isUrban: false },
+            ],
+          },
+          {
+            name: 'Kinwat',
+            villages: [
+              { name: 'Kinwat', isUrban: true },
+              { name: 'Bodhadi', isUrban: true },
+              { name: 'Mandvi', isUrban: false },
+              { name: 'Shivani', isUrban: false },
+              { name: 'Jaldhara', isUrban: false },
+            ],
+          },
+          {
+            name: 'Loha',
+            villages: [
+              { name: 'Loha', isUrban: true },
+              { name: 'Malakoli', isUrban: false },
+              { name: 'Pokharni', isUrban: false },
+              { name: 'Sonkhed', isUrban: false },
+              { name: 'Betmogra', isUrban: false },
+            ],
+          },
+          {
+            name: 'Mahur',
+            villages: [
+              { name: 'Mahur', isUrban: true },
+              { name: 'Vanu Tanda', isUrban: false },
+              { name: 'Sindkhed', isUrban: false },
+              { name: 'Wai', isUrban: false },
+              { name: 'Anjankhed', isUrban: false },
+            ],
+          },
+          {
+            name: 'Mudkhed',
+            villages: [
+              { name: 'Mudkhed', isUrban: true },
+              { name: 'Mugat', isUrban: false },
+              { name: 'Rohi', isUrban: false },
+              { name: 'Barad', isUrban: false },
+              { name: 'Chikala', isUrban: false },
+            ],
+          },
+          {
+            name: 'Mukhed',
+            villages: [
+              { name: 'Mukhed', isUrban: true },
+              { name: 'Jambhali', isUrban: false },
+              { name: 'Chandola', isUrban: false },
+              { name: 'Bhingoli', isUrban: false },
+              { name: 'Ravankola', isUrban: false },
+            ],
+          },
+          {
+            name: 'Naigaon',
+            villages: [
+              { name: 'Naigaon', isUrban: true },
+              { name: 'Kahala', isUrban: false },
+              { name: 'Narangal', isUrban: false },
+              { name: 'Manjram', isUrban: false },
+              { name: 'Sujlegaon', isUrban: false },
+            ],
+          },
+          {
+            name: 'Umri',
+            villages: [
+              { name: 'Umri', isUrban: true },
+              { name: 'Golegaon', isUrban: false },
+              { name: 'Somthana', isUrban: false },
+              { name: 'Beldara', isUrban: false },
+              { name: 'Hunda', isUrban: false },
+            ],
+          },
+        ],
+      },
       // Additional Maharashtra Districts
       { name: 'Akola' }, { name: 'Amravati' }, { name: 'Beed' }, { name: 'Bhandara' },
       { name: 'Buldhana' }, { name: 'Chandrapur' }, { name: 'Dhule' }, { name: 'Gadchiroli' },
       { name: 'Gondia' }, { name: 'Hingoli' }, { name: 'Jalgaon' }, { name: 'Jalna' },
-      { name: 'Latur' }, { name: 'Nanded' }, { name: 'Nandurbar' }, { name: 'Dharashiv' },
+      { name: 'Latur' }, { name: 'Nandurbar' }, { name: 'Dharashiv' },
       { name: 'Parbhani' }, { name: 'Raigad' }, { name: 'Ratnagiri' }, { name: 'Sindhudurg' },
       { name: 'Wardha' }, { name: 'Washim' }, { name: 'Yavatmal' }, { name: 'Palghar' },
     ],

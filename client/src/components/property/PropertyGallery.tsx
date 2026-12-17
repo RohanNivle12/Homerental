@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { PropertyImage } from '../../types';
 import { ChevronLeft, ChevronRight, Maximize2 } from 'lucide-react';
+import { resolveImageUrl } from '../../services/api';
 
 interface PropertyGalleryProps {
   images: PropertyImage[];
@@ -32,7 +33,7 @@ export const PropertyGallery: React.FC<PropertyGalleryProps> = ({ images, title 
       {/* Main Image Banner */}
       <div className="relative aspect-[16/9] sm:aspect-[21/9] rounded-2xl overflow-hidden bg-slate-900 group">
         <img
-          src={currentImage.url}
+          src={resolveImageUrl(currentImage.url)}
           alt={`${title} - image ${selectedIndex + 1}`}
           className="w-full h-full object-cover"
         />
@@ -74,7 +75,7 @@ export const PropertyGallery: React.FC<PropertyGalleryProps> = ({ images, title 
                   : 'border-transparent opacity-70 hover:opacity-100'
               }`}
             >
-              <img src={img.url} alt="" className="w-full h-full object-cover" />
+              <img src={resolveImageUrl(img.url)} alt="" className="w-full h-full object-cover" />
             </button>
           ))}
         </div>

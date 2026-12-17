@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import L from 'leaflet';
 import { Property } from '../../types';
-import { Navigation, AlertCircle, ExternalLink, MapPin } from 'lucide-react';
+import { Navigation, AlertCircle, ExternalLink, RefreshCw } from 'lucide-react';
+import { getMapTileConfig, getFallbackTileConfig, TileProviderConfig } from '../../utils/mapConfig';
 
 interface LeafletMapViewProps {
   properties: Property[];
@@ -25,7 +26,11 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersRef = useRef<Map<string, L.Marker>>(new Map());
+  const currentTileLayerRef = useRef<L.TileLayer | null>(null);
+
   const [locatingUser, setLocatingUser] = useState(false);
+  const [activeTileProvider, setActiveTileProvider] = useState<string>('');
+  const [tileErrorOccurred, setTileErrorOccurred] = useState(false);
 
   // Filter properties with real, valid coordinates
   const validProperties = useMemo(() => {
@@ -52,6 +57,7 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
     // Avoid duplicate initialization
     if (mapInstanceRef.current) {
       mapInstanceRef.current.remove();
+      mapInstanceRef.current = null;
     }
 
     const map = L.map(mapContainerRef.current, {
@@ -61,12 +67,41 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
       attributionControl: true,
     });
 
-    // OpenStreetMap Tile Layer with required attribution
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors',
-    }).addTo(map);
+    const primaryConfig: TileProviderConfig = getMapTileConfig();
+    const fallbackConfig: TileProviderConfig = getFallbackTileConfig(primaryConfig.id);
+
+    setActiveTileProvider(primaryConfig.name);
+    setTileErrorOccurred(false);
+
+    // Create Tile Layer with configurable compliant provider
+    let tileLayer = L.tileLayer(primaryConfig.url, primaryConfig.options);
+    currentTileLayerRef.current = tileLayer;
+
+    let hasFallenBack = false;
+
+    // Listen for tile loading errors (e.g. 403 Forbidden or network blockages)
+    tileLayer.on('tileerror', (error) => {
+      if (!hasFallenBack) {
+        hasFallenBack = true;
+        console.warn(
+          `[LeafletMapView] Primary tile provider '${primaryConfig.name}' encountered error. Automatically switching to fallback '${fallbackConfig.name}'.`,
+          error
+        );
+
+        if (mapInstanceRef.current && currentTileLayerRef.current) {
+          mapInstanceRef.current.removeLayer(currentTileLayerRef.current);
+          const fallbackLayer = L.tileLayer(fallbackConfig.url, fallbackConfig.options);
+          fallbackLayer.on('tileerror', () => {
+            setTileErrorOccurred(true);
+          });
+          fallbackLayer.addTo(mapInstanceRef.current);
+          currentTileLayerRef.current = fallbackLayer;
+          setActiveTileProvider(fallbackConfig.name);
+        }
+      }
+    });
+
+    tileLayer.addTo(map);
 
     // Bounds change listener (throttled)
     let moveTimeout: any = null;
@@ -91,17 +126,29 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
 
     mapInstanceRef.current = map;
 
-    // Invalidate size to ensure complete tile rendering
-    setTimeout(() => {
+    // Responsive size invalidation via ResizeObserver
+    const resizeObserver = new ResizeObserver(() => {
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.invalidateSize();
+      }
+    });
+
+    resizeObserver.observe(mapContainerRef.current);
+
+    // Initial size invalidation timer
+    const initTimer = setTimeout(() => {
       map.invalidateSize();
-    }, 200);
+    }, 150);
 
     return () => {
       clearTimeout(moveTimeout);
+      clearTimeout(initTimer);
+      resizeObserver.disconnect();
       map.off('moveend', handleMove);
       map.off('zoomend', handleMove);
       map.remove();
       mapInstanceRef.current = null;
+      currentTileLayerRef.current = null;
     };
   }, []);
 
@@ -251,6 +298,20 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
     );
   };
 
+  const handleRetryTiles = () => {
+    setTileErrorOccurred(false);
+    if (mapInstanceRef.current) {
+      const config = getMapTileConfig();
+      if (currentTileLayerRef.current) {
+        mapInstanceRef.current.removeLayer(currentTileLayerRef.current);
+      }
+      const newLayer = L.tileLayer(config.url, config.options);
+      newLayer.addTo(mapInstanceRef.current);
+      currentTileLayerRef.current = newLayer;
+      mapInstanceRef.current.invalidateSize();
+    }
+  };
+
   return (
     <div className={`relative rounded-2xl overflow-hidden border border-gray-200 shadow-sm ${className}`}>
       {/* Map Container */}
@@ -274,6 +335,22 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
             {missingCoordinatesCount} {missingCoordinatesCount === 1 ? 'property has' : 'properties have'} no map
             coordinates
           </span>
+        </div>
+      )}
+
+      {/* Tile Error Fallback Banner */}
+      {tileErrorOccurred && (
+        <div className="absolute bottom-16 left-4 right-4 z-10 bg-rose-50 border border-rose-200 p-3 rounded-2xl shadow-lg flex items-center justify-between text-xs text-rose-800">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>Map tile service is currently unavailable. Property pins remain functional.</span>
+          </div>
+          <button
+            onClick={handleRetryTiles}
+            className="px-2.5 py-1 bg-rose-600 text-white rounded-lg font-semibold flex items-center gap-1 hover:bg-rose-700 transition"
+          >
+            <RefreshCw className="w-3 h-3" /> Retry
+          </button>
         </div>
       )}
 

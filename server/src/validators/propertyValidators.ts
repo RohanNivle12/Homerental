@@ -1,34 +1,149 @@
 import { z } from 'zod';
 
-export const createPropertySchema = z.object({
-  title: z.string().min(5, 'Title must be at least 5 characters').max(150),
-  description: z.string().min(20, 'Description must be at least 20 characters'),
-  propertyType: z.enum(['APARTMENT', 'INDEPENDENT_HOUSE', 'VILLA', 'STUDIO', 'PENTHOUSE']),
-  address: z.string().min(5, 'Address is required'),
-  locality: z.string().min(2, 'Locality is required'),
-  city: z.string().min(2, 'City is required'),
-  state: z.string().min(2, 'State is required'),
-  postalCode: z.string().min(4, 'Postal code is required'),
-  latitude: z.coerce.number().min(-90).max(90),
-  longitude: z.coerce.number().min(-180).max(180),
-  stateId: z.string().optional(),
-  districtId: z.string().optional(),
-  subdistrictId: z.string().optional(),
-  villageId: z.string().optional(),
-  monthlyRent: z.coerce.number().positive('Monthly rent must be positive'),
-  securityDeposit: z.coerce.number().nonnegative('Security deposit cannot be negative'),
-  bedrooms: z.coerce.number().int().min(1, 'Bedrooms must be at least 1').max(20),
-  bathrooms: z.coerce.number().int().min(1, 'Bathrooms must be at least 1').max(20),
-  area: z.coerce.number().int().positive('Area must be positive square feet'),
-  furnishing: z.enum(['FURNISHED', 'SEMI_FURNISHED', 'UNFURNISHED']),
-  availableFrom: z.string().datetime().optional().or(z.string().regex(/^\d{4}-\d{2}-\d{2}/)).transform((val) => val ? new Date(val) : new Date()),
-  status: z.enum(['DRAFT', 'AVAILABLE', 'RENTED', 'PAUSED']).optional().default('AVAILABLE'),
+const optionalLocationId = z
+  .string()
+  .optional()
+  .nullable()
+  .transform((v) => (v && v.trim() && !v.startsWith('custom_') ? v.trim() : undefined));
+
+const optionalManualName = z
+  .string()
+  .max(120)
+  .optional()
+  .nullable()
+  .transform((v) => (v && v.trim() ? v.trim().replace(/\s+/g, ' ') : undefined));
+
+export const createPropertySchema = z
+  .object({
+    title: z.string().min(5, 'Title must be at least 5 characters').max(150),
+    description: z.string().min(20, 'Description must be at least 20 characters'),
+    propertyType: z.enum(['APARTMENT', 'INDEPENDENT_HOUSE', 'VILLA', 'STUDIO', 'PENTHOUSE', 'PG']),
+    address: z.string().min(5, 'Address is required'),
+    locality: z.string().optional().default(''),
+    city: z.string().optional().default(''),
+    state: z.string().optional().default(''),
+    postalCode: z
+      .string()
+      .optional()
+      .default('')
+      .refine((v) => !v || v.trim().length >= 4, 'Postal code must be at least 4 characters when provided'),
+    latitude: z.coerce.number().min(-90).max(90),
+    longitude: z.coerce.number().min(-180).max(180),
+    stateId: optionalLocationId,
+    districtId: optionalLocationId,
+    subdistrictId: optionalLocationId,
+    villageId: optionalLocationId,
+    localityId: optionalLocationId,
+    manualDistrictName: optionalManualName,
+    manualTalukaName: optionalManualName,
+    manualVillageName: optionalManualName,
+    manualTownName: optionalManualName,
+    manualLocalityName: optionalManualName,
+    monthlyRent: z.coerce.number().positive('Monthly rent must be positive'),
+    securityDeposit: z.coerce.number().nonnegative('Security deposit cannot be negative'),
+    bedrooms: z.coerce.number().int().min(1, 'Bedrooms must be at least 1').max(20),
+    bathrooms: z.coerce.number().int().min(1, 'Bathrooms must be at least 1').max(20),
+    area: z.coerce.number().int().positive('Area must be positive square feet'),
+    furnishing: z.enum(['FURNISHED', 'SEMI_FURNISHED', 'UNFURNISHED']),
+    availableFrom: z
+      .string()
+      .datetime()
+      .optional()
+      .or(z.string().regex(/^\d{4}-\d{2}-\d{2}/))
+      .transform((val) => (val ? new Date(val) : new Date())),
+    status: z.enum(['DRAFT', 'AVAILABLE', 'ACTIVE', 'RENTED', 'PAUSED', 'INACTIVE']).optional().default('AVAILABLE'),
+    amenityIds: z.array(z.string()).optional().default([]),
+    imageUrls: z.array(z.string()).optional().default([]),
+    energyBillUrl: z.string().optional().nullable().or(z.literal('')),
+    // PG and Accommodation Fields
+    accommodationType: z.string().optional().nullable(),
+    pgSharingType: z.string().optional().nullable(),
+    pgGender: z.string().optional().nullable(),
+    pgFoodIncluded: z.coerce.boolean().optional().default(false),
+    pgFoodType: z.string().optional().nullable(),
+    pgTotalBeds: z.coerce.number().int().min(1).max(500).optional().nullable(),
+    pgAvailableBeds: z.coerce.number().int().min(0).max(500).optional().nullable(),
+    pgAttachedBathroom: z.coerce.boolean().optional().default(false),
+    pgRules: z.string().optional().nullable(),
+  })
+  .superRefine((val, ctx) => {
+    if (!val.stateId && (!val.state || val.state.trim().length < 2)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['state'], message: 'State is required' });
+    }
+    const hasCity =
+      (val.city && val.city.trim().length >= 2) ||
+      Boolean(val.districtId || val.villageId || val.manualVillageName || val.manualTownName || val.manualDistrictName);
+    if (!hasCity) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['city'],
+        message: 'City, village, town, or district is required',
+      });
+    }
+    const hasLocality =
+      (val.locality && val.locality.trim().length >= 2) ||
+      Boolean(val.localityId || val.manualLocalityName || val.manualVillageName || val.manualTownName);
+    if (!hasLocality) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['locality'],
+        message: 'Locality / area is required',
+      });
+    }
+  });
+
+export const draftPropertySchema = z.object({
+  title: z.string().max(150).optional().default('Untitled Draft'),
+  description: z.string().optional().default(''),
+  propertyType: z.enum(['APARTMENT', 'INDEPENDENT_HOUSE', 'VILLA', 'STUDIO', 'PENTHOUSE', 'PG']).optional().default('APARTMENT'),
+  address: z.string().optional().default(''),
+  locality: z.string().optional().default(''),
+  city: z.string().optional().default(''),
+  state: z.string().optional().default(''),
+  postalCode: z.string().optional().default(''),
+  latitude: z.coerce.number().min(-90).max(90).optional().default(20.5937),
+  longitude: z.coerce.number().min(-180).max(180).optional().default(78.9629),
+  stateId: optionalLocationId,
+  districtId: optionalLocationId,
+  subdistrictId: optionalLocationId,
+  villageId: optionalLocationId,
+  localityId: optionalLocationId,
+  manualDistrictName: optionalManualName,
+  manualTalukaName: optionalManualName,
+  manualVillageName: optionalManualName,
+  manualTownName: optionalManualName,
+  manualLocalityName: optionalManualName,
+  monthlyRent: z.coerce.number().nonnegative().optional().default(0),
+  securityDeposit: z.coerce.number().nonnegative().optional().default(0),
+  bedrooms: z.coerce.number().int().min(1).max(20).optional().default(1),
+  bathrooms: z.coerce.number().int().min(1).max(20).optional().default(1),
+  area: z.coerce.number().int().nonnegative().optional().default(0),
+  furnishing: z.enum(['FURNISHED', 'SEMI_FURNISHED', 'UNFURNISHED']).optional().default('SEMI_FURNISHED'),
+  availableFrom: z.string().datetime().optional().or(z.string().regex(/^\d{4}-\d{2}-\d{2}/)).optional().transform((val) => val ? new Date(val) : new Date()),
+  status: z.literal('DRAFT').optional().default('DRAFT'),
   amenityIds: z.array(z.string()).optional().default([]),
   imageUrls: z.array(z.string()).optional().default([]),
+  energyBillUrl: z.string().optional().nullable().or(z.literal('')),
+  // PG and Accommodation Fields
+  accommodationType: z.string().optional().nullable(),
+  pgSharingType: z.string().optional().nullable(),
+  pgGender: z.string().optional().nullable(),
+  pgFoodIncluded: z.coerce.boolean().optional().default(false),
+  pgFoodType: z.string().optional().nullable(),
+  pgTotalBeds: z.coerce.number().int().min(1).max(500).optional().nullable(),
+  pgAvailableBeds: z.coerce.number().int().min(0).max(500).optional().nullable(),
+  pgAttachedBathroom: z.coerce.boolean().optional().default(false),
+  pgRules: z.string().optional().nullable(),
 });
 
-export const updatePropertySchema = createPropertySchema.partial().extend({
-  status: z.enum(['DRAFT', 'AVAILABLE', 'RENTED', 'PAUSED']).optional(),
+export const updatePropertySchema = createPropertySchema.innerType().partial().extend({
+  status: z.enum(['DRAFT', 'AVAILABLE', 'ACTIVE', 'RENTED', 'PAUSED', 'INACTIVE']).optional(),
+  energyBillUrl: z.string().optional().nullable().or(z.literal('')),
+});
+
+export const updatePropertyStatusSchema = z.object({
+  status: z.enum(['DRAFT', 'AVAILABLE', 'ACTIVE', 'RENTED', 'PAUSED', 'INACTIVE']),
+  rejectionReason: z.string().optional(),
 });
 
 export const propertyQuerySchema = z.object({
@@ -37,18 +152,26 @@ export const propertyQuerySchema = z.object({
   state: z.string().optional(),
   postalCode: z.string().optional(),
   pincode: z.string().optional(),
-  stateId: z.string().optional(),
-  districtId: z.string().optional(),
-  subdistrictId: z.string().optional(),
-  villageId: z.string().optional(),
+  stateId: optionalLocationId,
+  districtId: optionalLocationId,
+  subdistrictId: optionalLocationId,
+  villageId: optionalLocationId,
+  localityId: optionalLocationId,
+  locationText: z.string().optional(),
   search: z.string().optional(),
   minRent: z.coerce.number().optional(),
   maxRent: z.coerce.number().optional(),
   bedrooms: z.string().optional(), // Can be single number or comma separated e.g. "1,2,3"
   bathrooms: z.string().optional(),
-  propertyType: z.string().optional(), // Comma separated or single
+  propertyType: z.string().optional(), // Comma separated or single e.g. "APARTMENT,PG"
+  accommodationType: z.string().optional(),
+  pgGender: z.string().optional(),
+  pgSharingType: z.string().optional(),
+  pgFoodIncluded: z.coerce.boolean().optional(),
   furnishing: z.string().optional(),
   amenities: z.string().optional(), // Comma separated amenity names or IDs
+  status: z.enum(['AVAILABLE', 'RENTED', 'ALL']).optional().default('AVAILABLE'),
+  includeRented: z.coerce.boolean().optional().default(false),
   sortBy: z.enum(['newest', 'rent_asc', 'rent_desc', 'area_desc']).optional().default('newest'),
   page: z.coerce.number().int().min(1).optional().default(1),
   limit: z.coerce.number().int().min(1).max(100).optional().default(12),
@@ -65,6 +188,14 @@ export const mapQuerySchema = z.object({
   bedrooms: z.string().optional(),
   propertyType: z.string().optional(),
   furnishing: z.string().optional(),
+  stateId: optionalLocationId,
+  districtId: optionalLocationId,
+  subdistrictId: optionalLocationId,
+  villageId: optionalLocationId,
+  localityId: optionalLocationId,
+  pgGender: z.string().optional(),
+  pgSharingType: z.string().optional(),
+  pgFoodIncluded: z.coerce.boolean().optional(),
 });
 
 export const radiusQuerySchema = z.object({

@@ -8,11 +8,14 @@ export const getStates = async (
 ): Promise<void> => {
   try {
     const states = await prisma.state.findMany({
+      where: { isActive: true },
       orderBy: { name: 'asc' },
       select: {
         id: true,
         code: true,
+        lgdCode: true,
         name: true,
+        nameLocal: true,
         type: true,
         _count: {
           select: { districts: true, properties: true },
@@ -20,6 +23,7 @@ export const getStates = async (
       },
     });
 
+    res.set('Cache-Control', 'public, max-age=300');
     res.status(200).json({
       success: true,
       data: { states },
@@ -35,18 +39,26 @@ export const getDistricts = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const { stateId, stateCode } = req.query;
+    const { stateId, stateCode, region, includeInactive } = req.query;
 
     const where: any = {};
+    if (includeInactive !== 'true') {
+      where.isActive = true;
+    }
+
     if (stateId) {
-      where.stateId = String(stateId);
+      where.stateId = String(stateId).trim();
     } else if (stateCode) {
       const state = await prisma.state.findUnique({
-        where: { code: String(stateCode).toUpperCase() },
+        where: { code: String(stateCode).toUpperCase().trim() },
       });
       if (state) {
         where.stateId = state.id;
       }
+    }
+
+    if (region) {
+      where.region = String(region).trim();
     }
 
     const districts = await prisma.district.findMany({
@@ -56,13 +68,21 @@ export const getDistricts = async (
         id: true,
         stateId: true,
         name: true,
+        nameLocal: true,
         headquarters: true,
+        region: true,
+        lgdCode: true,
+        lgdFullCode: true,
+        census2011Code: true,
+        aliases: true,
+        isActive: true,
         _count: {
-          select: { subdistricts: true, properties: true },
+          select: { subdistricts: { where: { isActive: true } }, properties: true },
         },
       },
     });
 
+    res.set('Cache-Control', 'public, max-age=300');
     res.status(200).json({
       success: true,
       data: { districts },
@@ -78,7 +98,7 @@ export const getSubdistricts = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const { districtId } = req.query;
+    const { districtId, includeInactive } = req.query;
 
     if (!districtId) {
       res.status(400).json({
@@ -88,19 +108,31 @@ export const getSubdistricts = async (
       return;
     }
 
+    const where: any = { districtId: String(districtId).trim() };
+    if (includeInactive !== 'true') {
+      where.isActive = true;
+    }
+
     const subdistricts = await prisma.subdistrict.findMany({
-      where: { districtId: String(districtId) },
+      where,
       orderBy: { name: 'asc' },
       select: {
         id: true,
         districtId: true,
         name: true,
+        nameLocal: true,
+        lgdCode: true,
+        lgdFullCode: true,
+        census2011Code: true,
+        aliases: true,
+        isActive: true,
         _count: {
-          select: { villages: true, properties: true },
+          select: { villages: { where: { isActive: true } }, properties: true },
         },
       },
     });
 
+    res.set('Cache-Control', 'public, max-age=300');
     res.status(200).json({
       success: true,
       data: { subdistricts },
@@ -116,13 +148,17 @@ export const getVillages = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const { subdistrictId, districtId } = req.query;
+    const { subdistrictId, districtId, includeInactive } = req.query;
 
     const where: any = {};
+    if (includeInactive !== 'true') {
+      where.isActive = true;
+    }
+
     if (subdistrictId) {
-      where.subdistrictId = String(subdistrictId);
+      where.subdistrictId = String(subdistrictId).trim();
     } else if (districtId) {
-      where.subdistrict = { districtId: String(districtId) };
+      where.subdistrict = { districtId: String(districtId).trim(), isActive: true };
     } else {
       res.status(400).json({
         success: false,
@@ -133,21 +169,72 @@ export const getVillages = async (
 
     const villages = await prisma.village.findMany({
       where,
-      orderBy: { name: 'asc' },
+      orderBy: [{ isUrban: 'desc' }, { name: 'asc' }],
       select: {
         id: true,
         subdistrictId: true,
         name: true,
+        nameLocal: true,
+        lgdCode: true,
+        lgdFullCode: true,
+        census2011Code: true,
         isUrban: true,
+        isActive: true,
         _count: {
           select: { properties: true },
         },
       },
     });
 
+    res.set('Cache-Control', 'public, max-age=300');
     res.status(200).json({
       success: true,
       data: { villages },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getLocalities = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { districtId, subdistrictId, villageId } = req.query;
+
+    if (!districtId && !subdistrictId && !villageId) {
+      res.status(400).json({
+        success: false,
+        message: 'districtId, subdistrictId, or villageId query parameter is required',
+      });
+      return;
+    }
+
+    const where: any = { isActive: true };
+    if (districtId) where.districtId = String(districtId).trim();
+    if (subdistrictId) where.subdistrictId = String(subdistrictId).trim();
+    if (villageId) where.villageId = String(villageId).trim();
+
+    const localities = await prisma.locality.findMany({
+      where,
+      orderBy: { name: 'asc' },
+      select: {
+        id: true,
+        districtId: true,
+        subdistrictId: true,
+        villageId: true,
+        name: true,
+        pincode: true,
+        isVerified: true,
+      },
+    });
+
+    res.set('Cache-Control', 'public, max-age=300');
+    res.status(200).json({
+      success: true,
+      data: { localities },
     });
   } catch (error) {
     next(error);
@@ -160,7 +247,7 @@ export const searchLocations = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const query = String(req.query.q || '').trim();
+    const query = String(req.query.q || '').trim().replace(/\s+/g, ' ');
 
     if (query.length < 2) {
       res.status(200).json({
@@ -170,10 +257,10 @@ export const searchLocations = async (
       return;
     }
 
-    // Parallel search across hierarchy levels
-    const [villages, subdistricts, districts, states, pincodes] = await Promise.all([
+    // Parallel search across hierarchy levels (including aliases, localities, and user-entered manual locations)
+    const [villages, subdistricts, districts, states, localities, pincodes, manualEntries] = await Promise.all([
       prisma.village.findMany({
-        where: { name: { contains: query } },
+        where: { name: { contains: query }, isActive: true },
         take: 8,
         include: {
           subdistrict: {
@@ -186,7 +273,10 @@ export const searchLocations = async (
         },
       }),
       prisma.subdistrict.findMany({
-        where: { name: { contains: query } },
+        where: {
+          isActive: true,
+          OR: [{ name: { contains: query } }, { aliases: { contains: query } }],
+        },
         take: 6,
         include: {
           district: {
@@ -195,13 +285,24 @@ export const searchLocations = async (
         },
       }),
       prisma.district.findMany({
-        where: { name: { contains: query } },
+        where: {
+          isActive: true,
+          OR: [{ name: { contains: query } }, { aliases: { contains: query } }],
+        },
         take: 6,
         include: { state: true },
       }),
       prisma.state.findMany({
-        where: { name: { contains: query } },
+        where: { name: { contains: query }, isActive: true },
         take: 4,
+      }),
+      prisma.locality.findMany({
+        where: { name: { contains: query }, isActive: true },
+        take: 6,
+        include: {
+          district: { include: { state: true } },
+          subdistrict: true,
+        },
       }),
       prisma.pincodeDirectory.findMany({
         where: {
@@ -212,9 +313,41 @@ export const searchLocations = async (
         },
         take: 6,
       }),
+      prisma.unverifiedLocationEntry.findMany({
+        where: {
+          status: { in: ['UNVERIFIED', 'APPROVED'] },
+          OR: [
+            { enteredName: { contains: query } },
+            { correctedName: { contains: query } },
+            { normalizedName: { contains: query.toLowerCase() } },
+          ],
+        },
+        include: {
+          stateRel: { select: { id: true, name: true } },
+          districtRel: { select: { id: true, name: true } },
+          subdistrictRel: { select: { id: true, name: true } },
+        },
+        orderBy: [{ submissionCount: 'desc' }, { updatedAt: 'desc' }],
+        take: 8,
+      }),
     ]);
 
     const results = [
+      ...localities.map((l) => ({
+        type: 'LOCALITY',
+        id: l.id,
+        name: l.name,
+        breadcrumb: `${l.name}, ${l.subdistrict ? `${l.subdistrict.name}, ` : ''}${l.district.name}, ${l.district.state.name}`,
+        stateId: l.district.state.id,
+        stateName: l.district.state.name,
+        districtId: l.district.id,
+        districtName: l.district.name,
+        subdistrictId: l.subdistrictId || undefined,
+        subdistrictName: l.subdistrict?.name || undefined,
+        localityId: l.id,
+        locality: l.name,
+        pincode: l.pincode || undefined,
+      })),
       ...villages.map((v) => ({
         type: 'VILLAGE',
         id: v.id,
@@ -245,7 +378,7 @@ export const searchLocations = async (
         type: 'DISTRICT',
         id: d.id,
         name: d.name,
-        breadcrumb: `${d.name} (District), ${d.state.name}`,
+        breadcrumb: `${d.name}${d.region ? ` (${d.region})` : ' (District)'}, ${d.state.name}`,
         stateId: d.state.id,
         stateName: d.state.name,
         districtId: d.id,
@@ -270,6 +403,29 @@ export const searchLocations = async (
         latitude: p.latitude,
         longitude: p.longitude,
       })),
+      ...manualEntries.map((m) => {
+        const displayName = m.correctedName || m.enteredName;
+        const parentParts = [
+          m.subdistrictRel?.name,
+          m.districtRel?.name,
+          m.stateRel?.name,
+        ].filter(Boolean);
+        return {
+          type: 'MANUAL',
+          id: m.id,
+          name: displayName,
+          level: m.level,
+          status: m.status,
+          breadcrumb: `${displayName} (${m.level.toLowerCase()} · ${m.status === 'UNVERIFIED' ? 'User-listed / Unverified' : 'User-added'})${parentParts.length ? `, ${parentParts.join(', ')}` : ''}`,
+          stateId: m.stateId || undefined,
+          stateName: m.stateRel?.name || undefined,
+          districtId: m.districtId || undefined,
+          districtName: m.districtRel?.name || undefined,
+          subdistrictId: m.subdistrictId || undefined,
+          subdistrictName: m.subdistrictRel?.name || undefined,
+          pincode: m.pincode || undefined,
+        };
+      }),
     ];
 
     res.status(200).json({

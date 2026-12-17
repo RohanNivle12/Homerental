@@ -15,9 +15,18 @@ import {
   ShieldCheck,
   AlertTriangle,
   History,
+  Play,
+  Pause,
+  MapPin,
+  Star,
+  MessageSquarePlus,
+  FileImage,
 } from 'lucide-react';
-import { adminApi } from '../../services/api';
+import { adminApi, feedbackApi } from '../../services/api';
+import { UnverifiedLocationEntry, UserFeedback, FeedbackStatus } from '../../types';
+import { FEEDBACK_CATEGORIES } from '../../components/feedback/FeedbackCenter';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
+import { BrandLogo } from '../../components/common/BrandLogo';
 
 export const AdminDashboard: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -29,10 +38,40 @@ export const AdminDashboard: React.FC = () => {
   const [reports, setReports] = useState<any[]>([]);
   const [verifications, setVerifications] = useState<any[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [unverifiedLocations, setUnverifiedLocations] = useState<UnverifiedLocationEntry[]>([]);
+  const [locationStatusFilter, setLocationStatusFilter] = useState<
+    'UNVERIFIED' | 'ALL' | 'APPROVED' | 'MATCHED' | 'REJECTED'
+  >('UNVERIFIED');
+  const [correctedInputs, setCorrectedInputs] = useState<Record<string, string>>({});
+  const [matchSelections, setMatchSelections] = useState<Record<string, string>>({});
+  const [locationNotes, setLocationNotes] = useState<Record<string, string>>({});
+  const [locActionLoadingId, setLocActionLoadingId] = useState<string | null>(null);
+  const [locBanner, setLocBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Admin Review Moderation State
+  const [adminReviews, setAdminReviews] = useState<any[]>([]);
+  const [reviewModFilter, setReviewModFilter] = useState<string>('ALL');
+  const [reviewModBanner, setReviewModBanner] = useState<string | null>(null);
+
+  // Admin Feedback Management State
+  const [feedbacks, setFeedbacks] = useState<UserFeedback[]>([]);
+  const [fbCategoryFilter, setFbCategoryFilter] = useState('ALL');
+  const [fbStatusFilter, setFbStatusFilter] = useState('ALL');
+  const [fbSearch, setFbSearch] = useState('');
+  const [fbStartDate, setFbStartDate] = useState('');
+  const [fbEndDate, setFbEndDate] = useState('');
+  const [selectedFeedback, setSelectedFeedback] = useState<UserFeedback | null>(null);
+  const [fbNextStatus, setFbNextStatus] = useState<FeedbackStatus>('UNDER_REVIEW');
+  const [fbReplyDraft, setFbReplyDraft] = useState('');
+  const [fbInternalNoteDraft, setFbInternalNoteDraft] = useState('');
+  const [fbSaving, setFbSaving] = useState(false);
+  const [fbBanner, setFbBanner] = useState<string | null>(null);
+
   const [loading, setLoading] = useState(true);
 
   // User search
   const [userSearch, setUserSearch] = useState('');
+  const [propertyActionLoadingId, setPropertyActionLoadingId] = useState<string | null>(null);
 
   const setTab = (tab: string) => {
     setSearchParams({ tab });
@@ -41,13 +80,23 @@ export const AdminDashboard: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [oData, pData, uData, rData, vData, aData] = await Promise.all([
+      const [oData, pData, uData, rData, vData, aData, lData, revData, fbData] = await Promise.all([
         adminApi.getOverview(),
         adminApi.getProperties({ limit: 50 }),
         adminApi.getUsers({ limit: 50, search: userSearch || undefined }),
         adminApi.getReports(),
         adminApi.getOwnerVerifications(),
         adminApi.getAuditLogs({ limit: 50 }),
+        adminApi.getUnverifiedLocations({ status: locationStatusFilter, limit: 50 }),
+        adminApi.getReviews({ status: reviewModFilter, limit: 50 }),
+        adminApi.getFeedback({
+          category: fbCategoryFilter !== 'ALL' ? fbCategoryFilter : undefined,
+          status: fbStatusFilter !== 'ALL' ? fbStatusFilter : undefined,
+          search: fbSearch.trim() || undefined,
+          startDate: fbStartDate || undefined,
+          endDate: fbEndDate || undefined,
+          limit: 50,
+        }),
       ]);
       setOverview(oData);
       setProperties(pData.properties || []);
@@ -55,6 +104,9 @@ export const AdminDashboard: React.FC = () => {
       setReports(rData.reports || []);
       setVerifications(vData.verifications || []);
       setAuditLogs(aData.logs || []);
+      setUnverifiedLocations(lData.entries || []);
+      setAdminReviews(revData.reviews || []);
+      setFeedbacks(fbData.feedbacks || []);
     } catch (err) {
       console.error('Failed to load admin dashboard:', err);
     } finally {
@@ -64,7 +116,94 @@ export const AdminDashboard: React.FC = () => {
 
   useEffect(() => {
     loadData();
-  }, [userSearch]);
+  }, [userSearch, locationStatusFilter, reviewModFilter, fbCategoryFilter, fbStatusFilter, fbSearch, fbStartDate, fbEndDate]);
+
+  const handleOpenFeedbackDetail = (fb: UserFeedback) => {
+    setSelectedFeedback(fb);
+    setFbNextStatus(fb.status);
+    setFbReplyDraft(fb.adminReply || '');
+    setFbInternalNoteDraft('');
+  };
+
+  const handleSaveFeedbackUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedFeedback) return;
+    setFbSaving(true);
+    setFbBanner(null);
+    try {
+      const res = await adminApi.updateFeedback(selectedFeedback.id, {
+        status: fbNextStatus,
+        adminReply: fbReplyDraft.trim() || undefined,
+        internalNote: fbInternalNoteDraft.trim() || undefined,
+      });
+      setSelectedFeedback(res.feedback);
+      setFbInternalNoteDraft('');
+      setFbBanner(`Feedback #${selectedFeedback.id.slice(0, 8)} updated cleanly.`);
+      await loadData();
+    } catch (err: any) {
+      alert(err?.message || 'Failed to update feedback.');
+    } finally {
+      setFbSaving(false);
+    }
+  };
+
+  const handleModerateReviewAction = async (
+    reviewId: string,
+    moderationStatus: 'PUBLISHED' | 'FLAGGED' | 'HIDDEN',
+    reportStatus: 'RESOLVED' | 'DISMISSED'
+  ) => {
+    try {
+      await adminApi.moderateReview(reviewId, {
+        moderationStatus,
+        reportStatus,
+        adminNotes: `Admin set review status to ${moderationStatus}`,
+      });
+      setReviewModBanner(`Review updated to ${moderationStatus}.`);
+      await loadData();
+    } catch (err: any) {
+      alert(err?.message || 'Failed to moderate review.');
+    }
+  };
+
+  const handleVerifyLocationAction = async (
+    entry: UnverifiedLocationEntry,
+    action: 'APPROVE' | 'MATCH' | 'REJECT'
+  ) => {
+    setLocBanner(null);
+    const correctedName = (correctedInputs[entry.id] ?? (entry.correctedName || entry.enteredName)).trim();
+    const targetLocationId = matchSelections[entry.id];
+    const adminNotes = locationNotes[entry.id]?.trim();
+
+    if (action === 'MATCH' && !targetLocationId) {
+      setLocBanner({
+        type: 'error',
+        text: 'Select an existing official candidate location before clicking Match Official.',
+      });
+      return;
+    }
+
+    setLocActionLoadingId(entry.id);
+    try {
+      const res = await adminApi.verifyManualLocation(entry.id, {
+        action,
+        correctedName: correctedName || undefined,
+        targetLocationId: action === 'MATCH' ? targetLocationId : undefined,
+        adminNotes: adminNotes || undefined,
+      });
+      setLocBanner({
+        type: 'success',
+        text: `Location "${entry.enteredName}" ${action.toLowerCase()}d (${res.affectedProperties} property updated).`,
+      });
+      await loadData();
+    } catch (err: any) {
+      setLocBanner({
+        type: 'error',
+        text: err?.message || `Failed to ${action.toLowerCase()} location entry.`,
+      });
+    } finally {
+      setLocActionLoadingId(null);
+    }
+  };
 
   const handleModeration = async (propertyId: string, status: 'APPROVED' | 'REJECTED') => {
     let reason = '';
@@ -81,6 +220,29 @@ export const AdminDashboard: React.FC = () => {
       alert(`Property listing ${status.toLowerCase()} successfully.`);
     } catch (err: any) {
       alert(err.message || 'Failed to update moderation status.');
+    }
+  };
+
+  const handleTogglePropertyStatus = async (propertyId: string, targetStatus: 'AVAILABLE' | 'PAUSED') => {
+    if (propertyActionLoadingId) return;
+    setPropertyActionLoadingId(propertyId);
+    try {
+      await adminApi.updatePropertyStatus(propertyId, targetStatus);
+      setProperties((prev) =>
+        prev.map((p) =>
+          p.id === propertyId
+            ? {
+                ...p,
+                status: targetStatus,
+                moderationStatus: targetStatus === 'AVAILABLE' ? 'APPROVED' : p.moderationStatus,
+              }
+            : p
+        )
+      );
+    } catch (err: any) {
+      alert(err.message || `Failed to update property status to ${targetStatus}`);
+    } finally {
+      setPropertyActionLoadingId(null);
     }
   };
 
@@ -125,16 +287,19 @@ export const AdminDashboard: React.FC = () => {
       <div className="max-w-7xl mx-auto space-y-8">
         {/* Header */}
         <div className="bg-slate-900 text-white p-6 sm:p-8 rounded-3xl shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="px-2.5 py-0.5 bg-rose-500/20 text-rose-300 border border-rose-500/30 text-[10px] font-bold uppercase rounded-md">
-                Admin Control Portal
-              </span>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+            <BrandLogo size="sm" surface="dark" className="self-start sm:self-auto" />
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <span className="px-2.5 py-0.5 bg-rose-500/20 text-rose-300 border border-rose-500/30 text-[10px] font-bold uppercase rounded-md">
+                  Admin Control Portal
+                </span>
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">HomeFinder Administration</h1>
+              <p className="text-xs text-slate-400">
+                Manage platform integrity, user accounts, listing moderation, and audit logs.
+              </p>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">HomeFinder Administration</h1>
-            <p className="text-xs text-slate-400">
-              Manage platform integrity, user accounts, listing moderation, and audit logs.
-            </p>
           </div>
           <button
             onClick={loadData}
@@ -152,6 +317,9 @@ export const AdminDashboard: React.FC = () => {
             { id: 'users', label: `Users (${overview?.totalUsers || 0})`, icon: Users },
             { id: 'reports', label: `Reports (${overview?.reportedProperties || 0})`, icon: Flag },
             { id: 'verifications', label: 'Landlord Verification', icon: ShieldCheck },
+            { id: 'locations', label: `Location Verification (${overview?.unverifiedLocations || 0})`, icon: MapPin },
+            { id: 'reviews', label: `Review Moderation (${overview?.flaggedReviewsCount || 0})`, icon: Star },
+            { id: 'feedback', label: `Feedback (${overview?.pendingFeedbackCount || 0})`, icon: MessageSquarePlus },
             { id: 'audit', label: 'Audit Logs', icon: History },
           ].map((item) => (
             <button
@@ -245,22 +413,45 @@ export const AdminDashboard: React.FC = () => {
                             ₹{Number(p.monthlyRent).toLocaleString('en-IN')}
                           </td>
 
-                          <td className="p-4">
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                p.moderationStatus === 'APPROVED'
-                                  ? 'bg-emerald-50 text-emerald-700'
-                                  : p.moderationStatus === 'REJECTED'
-                                  ? 'bg-rose-50 text-rose-700'
-                                  : 'bg-amber-50 text-amber-700'
-                              }`}
-                            >
-                              {p.moderationStatus}
-                            </span>
+                          <td className="p-4 space-y-1">
+                            <div>
+                              {p.status === 'AVAILABLE' ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                  Active (Available)
+                                </span>
+                              ) : p.status === 'PAUSED' ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                  <Pause className="w-2.5 h-2.5" />
+                                  Inactive (Paused)
+                                </span>
+                              ) : p.status === 'RENTED' ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
+                                  Rented Out
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-700 border border-gray-200">
+                                  Draft
+                                </span>
+                              )}
+                            </div>
+                            <div>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
+                                  p.moderationStatus === 'APPROVED'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : p.moderationStatus === 'REJECTED'
+                                    ? 'bg-rose-100 text-rose-800'
+                                    : 'bg-amber-100 text-amber-800'
+                                }`}
+                              >
+                                Mod: {p.moderationStatus}
+                              </span>
+                            </div>
                           </td>
 
                           <td className="p-4 text-right">
-                            <div className="flex items-center justify-end gap-2">
+                            <div className="flex items-center justify-end gap-2 flex-wrap">
                               <Link
                                 to={`/properties/${p.id}`}
                                 className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg"
@@ -268,18 +459,44 @@ export const AdminDashboard: React.FC = () => {
                               >
                                 <Eye className="w-4 h-4" />
                               </Link>
+
+                              {/* Admin Activation / Deactivation Controls */}
+                              {p.status === 'AVAILABLE' ? (
+                                <button
+                                  type="button"
+                                  disabled={propertyActionLoadingId === p.id}
+                                  onClick={() => handleTogglePropertyStatus(p.id, 'PAUSED')}
+                                  className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 rounded-lg font-bold flex items-center gap-1 border border-amber-200 transition disabled:opacity-50 text-xs"
+                                  title="Deactivate listing from public view"
+                                >
+                                  <Pause className="w-3 h-3" /> Deactivate Property
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={propertyActionLoadingId === p.id}
+                                  onClick={() => handleTogglePropertyStatus(p.id, 'AVAILABLE')}
+                                  className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold flex items-center gap-1 shadow-xs transition disabled:opacity-50 text-xs"
+                                  title="Activate listing and approve for public view"
+                                >
+                                  <Play className="w-3 h-3" /> Activate Property
+                                </button>
+                              )}
+
                               {p.moderationStatus !== 'APPROVED' && (
                                 <button
+                                  type="button"
                                   onClick={() => handleModeration(p.id, 'APPROVED')}
-                                  className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold flex items-center gap-1"
+                                  className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold flex items-center gap-1 text-xs"
                                 >
                                   <Check className="w-3.5 h-3.5" /> Approve
                                 </button>
                               )}
                               {p.moderationStatus !== 'REJECTED' && (
                                 <button
+                                  type="button"
                                   onClick={() => handleModeration(p.id, 'REJECTED')}
-                                  className="px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold flex items-center gap-1"
+                                  className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold flex items-center gap-1 text-xs"
                                 >
                                   <X className="w-3.5 h-3.5" /> Reject
                                 </button>
@@ -529,7 +746,618 @@ export const AdminDashboard: React.FC = () => {
               </div>
             )}
 
-            {/* 6. Audit Logs Tab */}
+            {/* 6. Manual Location Verification Tab */}
+            {activeTab === 'locations' && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-gray-200">
+                  <div>
+                    <h3 className="font-bold text-slate-900 text-sm">
+                      Manual Location Review Queue
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Review owner-entered Districts, Talukas, Villages, Towns, and Localities. Match to official LGD names or approve verified new locations (no fake LGD codes created).
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(['UNVERIFIED', 'APPROVED', 'MATCHED', 'REJECTED', 'ALL'] as const).map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setLocationStatusFilter(st)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                          locationStatusFilter === st
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-gray-100 text-slate-600 hover:bg-gray-200'
+                        }`}
+                      >
+                        {st}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {locBanner && (
+                  <div
+                    className={`p-3 rounded-xl text-xs font-semibold flex items-center justify-between ${
+                      locBanner.type === 'success'
+                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                        : 'bg-rose-50 text-rose-800 border border-rose-200'
+                    }`}
+                  >
+                    <span>{locBanner.text}</span>
+                    <button type="button" onClick={() => setLocBanner(null)}>
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                {unverifiedLocations.length === 0 ? (
+                  <div className="bg-white p-10 rounded-2xl border border-gray-200 text-center space-y-2">
+                    <MapPin className="w-8 h-8 text-emerald-600 mx-auto" />
+                    <p className="text-sm font-bold text-slate-800">
+                      No {locationStatusFilter !== 'ALL' ? locationStatusFilter.toLowerCase() : ''} manual location entries
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      New owner-submitted missing districts, talukas, villages, or localities will appear here automatically.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {unverifiedLocations.map((entry) => {
+                      const isProcessing = locActionLoadingId === entry.id;
+                      const editedSpelling =
+                        correctedInputs[entry.id] ?? (entry.correctedName || entry.enteredName);
+                      const parentContext = [
+                        entry.stateRel?.name || entry.property?.state,
+                        entry.districtRel?.name || entry.property?.manualDistrictName,
+                        entry.subdistrictRel?.name || entry.property?.manualTalukaName,
+                      ]
+                        .filter(Boolean)
+                        .join(' → ');
+
+                      return (
+                        <div
+                          key={entry.id}
+                          className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs space-y-3"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[10px] font-bold uppercase">
+                                  {entry.level}
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                    entry.status === 'UNVERIFIED'
+                                      ? 'bg-amber-100 text-amber-800'
+                                      : entry.status === 'APPROVED' || entry.status === 'MATCHED'
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : 'bg-rose-100 text-rose-800'
+                                  }`}
+                                >
+                                  {entry.status}
+                                </span>
+                                <span className="text-[11px] font-semibold text-slate-500">
+                                  Submitted {entry.submissionCount} time{entry.submissionCount === 1 ? '' : 's'}
+                                </span>
+                              </div>
+                              <div className="text-sm font-bold text-slate-900">
+                                Entered Name: &quot;{entry.enteredName}&quot;
+                                {entry.correctedName && entry.correctedName !== entry.enteredName && (
+                                  <span className="ml-2 text-xs text-emerald-700 font-semibold">
+                                    → Corrected/Resolved: &quot;{entry.correctedName}&quot;
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-xs text-slate-600">
+                                <span className="font-semibold">Parent Context:</span>{' '}
+                                {parentContext || 'No parent selected'}
+                                {entry.pincode && <span className="ml-2 font-mono">PIN: {entry.pincode}</span>}
+                              </div>
+                              {entry.property && (
+                                <div className="text-xs text-slate-500 flex items-center gap-2">
+                                  <span>Property:</span>
+                                  <Link
+                                    to={`/properties/${entry.property.id}`}
+                                    className="font-semibold text-blue-600 hover:underline"
+                                  >
+                                    {entry.property.title}
+                                  </Link>
+                                  {entry.property.owner && (
+                                    <span>({entry.property.owner.fullName})</span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-gray-100">
+                            <div>
+                              <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                                Edit / Correct Spelling
+                              </label>
+                              <input
+                                type="text"
+                                value={editedSpelling}
+                                onChange={(e) =>
+                                  setCorrectedInputs((prev) => ({
+                                    ...prev,
+                                    [entry.id]: e.target.value,
+                                  }))
+                                }
+                                className="w-full px-3 py-1.5 rounded-xl border border-gray-200 text-xs font-semibold"
+                              />
+                            </div>
+
+                            <div>
+                              <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                                Match to Official Location (Optional)
+                              </label>
+                              <select
+                                value={matchSelections[entry.id] || ''}
+                                onChange={(e) =>
+                                  setMatchSelections((prev) => ({
+                                    ...prev,
+                                    [entry.id]: e.target.value,
+                                  }))
+                                }
+                                className="w-full px-3 py-1.5 rounded-xl border border-gray-200 text-xs bg-white"
+                              >
+                                <option value="">
+                                  {entry.candidates && entry.candidates.length > 0
+                                    ? 'Select official match...'
+                                    : 'No close official candidates found'}
+                                </option>
+                                {(entry.candidates || []).map((c) => (
+                                  <option key={c.id} value={c.id}>
+                                    {c.name} {c.subtitle ? `(${c.subtitle})` : ''}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+
+                            <div>
+                              <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                                Admin Verification Notes
+                              </label>
+                              <input
+                                type="text"
+                                value={locationNotes[entry.id] ?? (entry.adminNotes || '')}
+                                onChange={(e) =>
+                                  setLocationNotes((prev) => ({
+                                    ...prev,
+                                    [entry.id]: e.target.value,
+                                  }))
+                                }
+                                placeholder="e.g. Verified local gram panchayat name"
+                                className="w-full px-3 py-1.5 rounded-xl border border-gray-200 text-xs"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                            <button
+                              type="button"
+                              disabled={isProcessing}
+                              onClick={() => handleVerifyLocationAction(entry, 'APPROVE')}
+                              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1 disabled:opacity-50"
+                            >
+                              <Check className="w-3.5 h-3.5" /> Approve Location
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isProcessing || !matchSelections[entry.id]}
+                              onClick={() => handleVerifyLocationAction(entry, 'MATCH')}
+                              className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1 disabled:opacity-40"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" /> Match Official
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isProcessing}
+                              onClick={() => handleVerifyLocationAction(entry, 'REJECT')}
+                              className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold flex items-center gap-1 disabled:opacity-50"
+                            >
+                              <XCircle className="w-3.5 h-3.5" /> Reject
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 7. Review Moderation Tab */}
+            {activeTab === 'reviews' && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-gray-200">
+                  <div>
+                    <h3 className="font-bold text-slate-900 text-sm">Property Review Moderation</h3>
+                    <p className="text-xs text-slate-500">
+                      Review flagged or reported tenant reviews. Keep genuine negative feedback published unless it violates guidelines.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(['ALL', 'REPORTED', 'FLAGGED', 'PUBLISHED', 'HIDDEN'] as const).map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setReviewModFilter(st)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold ${
+                          reviewModFilter === st
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-gray-100 text-slate-600 hover:bg-gray-200'
+                        }`}
+                      >
+                        {st}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {reviewModBanner && (
+                  <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-semibold">
+                    {reviewModBanner}
+                  </div>
+                )}
+
+                {adminReviews.length === 0 ? (
+                  <div className="bg-white p-10 rounded-2xl border border-gray-200 text-center text-xs text-slate-500">
+                    No reviews match the selected moderation filter.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {adminReviews.map((r) => (
+                      <div
+                        key={r.id}
+                        className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs space-y-3"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <Link
+                              to={`/properties/${r.propertyId}`}
+                              className="font-bold text-slate-900 hover:text-blue-600 text-sm"
+                            >
+                              {r.property?.title}
+                            </Link>
+                            <div className="text-xs text-slate-500">
+                              Author: <strong>{r.user?.fullName}</strong> ({r.user?.email}) • Rating:{' '}
+                              <strong>{r.overallRating}/5</strong>
+                            </div>
+                          </div>
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
+                              r.moderationStatus === 'PUBLISHED'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : r.moderationStatus === 'FLAGGED'
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-rose-100 text-rose-800'
+                            }`}
+                          >
+                            {r.moderationStatus}
+                          </span>
+                        </div>
+
+                        <p className="text-xs text-slate-700 leading-relaxed">{r.comment}</p>
+
+                        {r.reports && r.reports.length > 0 && (
+                          <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs space-y-1">
+                            <div className="font-bold text-amber-900">
+                              Reports ({r.reports.length})
+                            </div>
+                            {r.reports.map((rep: any) => (
+                              <div key={rep.id} className="text-amber-800">
+                                • <strong>{rep.reason}</strong> by {rep.reporter?.fullName} ({rep.reporter?.role})
+                                {rep.details ? ` — "${rep.details}"` : ''} [{rep.status}]
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-gray-100">
+                          <button
+                            type="button"
+                            onClick={() => handleModerateReviewAction(r.id, 'PUBLISHED', 'DISMISSED')}
+                            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold"
+                          >
+                            Approve & Keep Published
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleModerateReviewAction(r.id, 'HIDDEN', 'RESOLVED')}
+                            className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold"
+                          >
+                            Hide Review
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 8. Feedback Management Tab */}
+            {activeTab === 'feedback' && (
+              <div className="space-y-4">
+                <div className="bg-white p-4 rounded-2xl border border-gray-200 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-bold text-slate-900 text-sm">
+                        User Feedback & Suggestions Management
+                      </h3>
+                      <p className="text-xs text-slate-500">
+                        Filter feedback by category, status, date range, or subject/ID. Internal admin notes stay private.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFbCategoryFilter('ALL');
+                        setFbStatusFilter('ALL');
+                        setFbSearch('');
+                        setFbStartDate('');
+                        setFbEndDate('');
+                      }}
+                      className="text-xs text-rose-600 font-bold hover:underline"
+                    >
+                      Reset Filters
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs">
+                    <input
+                      type="text"
+                      value={fbSearch}
+                      onChange={(e) => setFbSearch(e.target.value)}
+                      placeholder="Search subject or ID..."
+                      className="px-3 py-2 rounded-xl border border-gray-200"
+                    />
+                    <select
+                      value={fbCategoryFilter}
+                      onChange={(e) => setFbCategoryFilter(e.target.value)}
+                      className="px-3 py-2 rounded-xl border border-gray-200 bg-white"
+                    >
+                      <option value="ALL">All Categories</option>
+                      {FEEDBACK_CATEGORIES.map((c) => (
+                        <option key={c.value} value={c.value}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={fbStatusFilter}
+                      onChange={(e) => setFbStatusFilter(e.target.value)}
+                      className="px-3 py-2 rounded-xl border border-gray-200 bg-white"
+                    >
+                      <option value="ALL">All Statuses</option>
+                      <option value="NEW">New</option>
+                      <option value="UNDER_REVIEW">Under Review</option>
+                      <option value="IN_PROGRESS">In Progress</option>
+                      <option value="RESOLVED">Resolved</option>
+                      <option value="REJECTED">Rejected</option>
+                    </select>
+                    <input
+                      type="date"
+                      value={fbStartDate}
+                      onChange={(e) => setFbStartDate(e.target.value)}
+                      title="From date"
+                      className="px-3 py-2 rounded-xl border border-gray-200"
+                    />
+                    <input
+                      type="date"
+                      value={fbEndDate}
+                      onChange={(e) => setFbEndDate(e.target.value)}
+                      title="To date"
+                      className="px-3 py-2 rounded-xl border border-gray-200"
+                    />
+                  </div>
+                </div>
+
+                {fbBanner && (
+                  <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-semibold flex justify-between items-center">
+                    <span>{fbBanner}</span>
+                    <button type="button" onClick={() => setFbBanner(null)}>
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                  {/* List */}
+                  <div className="lg:col-span-7 space-y-3">
+                    {feedbacks.length === 0 ? (
+                      <div className="bg-white p-10 rounded-2xl border border-gray-200 text-center text-xs text-slate-500">
+                        No feedback entries match your filters.
+                      </div>
+                    ) : (
+                      feedbacks.map((fb) => (
+                        <div
+                          key={fb.id}
+                          onClick={() => handleOpenFeedbackDetail(fb)}
+                          className={`bg-white p-4 rounded-2xl border cursor-pointer transition space-y-2 ${
+                            selectedFeedback?.id === fb.id
+                              ? 'border-blue-500 ring-2 ring-blue-500/20'
+                              : 'border-gray-200 hover:border-blue-200'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[10px] font-mono text-slate-400">
+                              #{fb.id.slice(0, 8)}
+                            </span>
+                            <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded-full text-[10px] font-bold">
+                              {fb.status.replace(/_/g, ' ')}
+                            </span>
+                          </div>
+                          <div className="font-bold text-slate-900 text-sm">{fb.subject}</div>
+                          <div className="text-xs text-slate-500 flex flex-wrap gap-2">
+                            <span>
+                              {FEEDBACK_CATEGORIES.find((c) => c.value === fb.category)?.label ||
+                                fb.category}
+                            </span>
+                            <span>• By {fb.user?.fullName || 'User'} ({fb.user?.role})</span>
+                            <span>• {new Date(fb.createdAt).toLocaleDateString('en-IN')}</span>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  {/* Detail & Management Panel */}
+                  <div className="lg:col-span-5">
+                    {selectedFeedback ? (
+                      <form
+                        onSubmit={handleSaveFeedbackUpdate}
+                        className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs space-y-4 sticky top-24"
+                      >
+                        <div className="flex items-start justify-between gap-2 border-b border-gray-100 pb-3">
+                          <div>
+                            <div className="text-[10px] font-mono text-slate-400">
+                              ID: {selectedFeedback.id}
+                            </div>
+                            <h4 className="font-bold text-slate-900 text-sm mt-0.5">
+                              {selectedFeedback.subject}
+                            </h4>
+                            <div className="text-xs text-slate-500">
+                              From: {selectedFeedback.user?.fullName} ({selectedFeedback.user?.email})
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedFeedback(null)}
+                            className="text-slate-400 hover:text-slate-700"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        <div className="text-xs text-slate-700 bg-slate-50 p-3 rounded-xl whitespace-pre-line">
+                          {selectedFeedback.description}
+                        </div>
+
+                        <div className="text-[11px] text-slate-500 flex flex-wrap gap-3">
+                          <span>Submitted: {new Date(selectedFeedback.createdAt).toLocaleString()}</span>
+                          {selectedFeedback.resolvedAt && (
+                            <span>Resolved: {new Date(selectedFeedback.resolvedAt).toLocaleString()}</span>
+                          )}
+                          {selectedFeedback.contactPreference && (
+                            <span>Prefers: {selectedFeedback.contactPreference}</span>
+                          )}
+                        </div>
+
+                        {selectedFeedback.attachments && selectedFeedback.attachments.length > 0 && (
+                          <div className="space-y-1">
+                            <div className="text-[11px] font-bold text-slate-600">Attachments</div>
+                            <div className="flex flex-wrap gap-2">
+                              {selectedFeedback.attachments.map((att) => (
+                                <button
+                                  key={att.id}
+                                  type="button"
+                                  onClick={async () => {
+                                    try {
+                                      const url = await feedbackApi.fetchAttachmentBlobUrl(
+                                        selectedFeedback.id,
+                                        att.id
+                                      );
+                                      window.open(url, '_blank', 'noopener,noreferrer');
+                                    } catch (err: any) {
+                                      alert(err?.message || 'Unable to load attachment.');
+                                    }
+                                  }}
+                                  className="px-2.5 py-1 bg-blue-50 text-blue-700 rounded-lg text-[11px] font-semibold flex items-center gap-1"
+                                >
+                                  <FileImage className="w-3 h-3" />
+                                  {att.originalName || 'View Attachment'}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Status</label>
+                          <select
+                            value={fbNextStatus}
+                            onChange={(e) => setFbNextStatus(e.target.value as FeedbackStatus)}
+                            className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs font-semibold bg-white"
+                          >
+                            <option value="NEW">New</option>
+                            <option value="UNDER_REVIEW">Under Review</option>
+                            <option value="IN_PROGRESS">In Progress</option>
+                            <option value="RESOLVED">Resolved</option>
+                            <option value="REJECTED">Rejected</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">
+                            Reply to User (Visible to submitter & sends notification)
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={fbReplyDraft}
+                            onChange={(e) => setFbReplyDraft(e.target.value)}
+                            placeholder="Write an update or resolution message for the user..."
+                            className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">
+                            Add Internal Admin Note (Strictly Private)
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={fbInternalNoteDraft}
+                            onChange={(e) => setFbInternalNoteDraft(e.target.value)}
+                            placeholder="Internal triage or engineering note (never shown to users)..."
+                            className="w-full px-3 py-2 rounded-xl border border-amber-200 bg-amber-50/40 text-xs"
+                          />
+                        </div>
+
+                        {selectedFeedback.adminNotes && selectedFeedback.adminNotes.length > 0 && (
+                          <div className="space-y-1.5 pt-2 border-t border-gray-100">
+                            <div className="text-[11px] font-bold text-slate-600">
+                              Internal Admin Notes ({selectedFeedback.adminNotes.length})
+                            </div>
+                            <div className="max-h-32 overflow-y-auto space-y-1.5">
+                              {selectedFeedback.adminNotes.map((n) => (
+                                <div
+                                  key={n.id}
+                                  className="p-2 bg-amber-50 border border-amber-100 rounded-lg text-[11px]"
+                                >
+                                  <div className="font-semibold text-amber-900">
+                                    {n.admin?.fullName || 'Admin'} •{' '}
+                                    {new Date(n.createdAt).toLocaleDateString('en-IN')}
+                                  </div>
+                                  <div className="text-slate-700">{n.note}</div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        <button
+                          type="submit"
+                          disabled={fbSaving}
+                          className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold disabled:opacity-50"
+                        >
+                          {fbSaving ? 'Saving Update...' : 'Save Status & Notes'}
+                        </button>
+                      </form>
+                    ) : (
+                      <div className="bg-white p-8 rounded-2xl border border-gray-200 text-center text-xs text-slate-400">
+                        Select any feedback ticket from the list to inspect details, update status, reply, or add private internal notes.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 9. Audit Logs Tab */}
             {activeTab === 'audit' && (
               <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-xs">
                 <div className="overflow-x-auto">

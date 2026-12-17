@@ -14,6 +14,7 @@ import { RegisterPage } from './pages/RegisterPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { AccountPage } from './pages/AccountPage';
+import { FeedbackPage } from './pages/FeedbackPage';
 
 // Dashboards
 import { TenantDashboard } from './pages/tenant/TenantDashboard';
@@ -45,6 +46,14 @@ export const App: React.FC = () => {
                   </ProtectedRoute>
                 }
               />
+              <Route
+                path="/feedback"
+                element={
+                  <ProtectedRoute allowedRoles={['TENANT', 'OWNER', 'ADMIN']}>
+                    <FeedbackPage />
+                  </ProtectedRoute>
+                }
+              />
 
               {/* Tenant Protected Routes */}
               <Route
@@ -67,6 +76,14 @@ export const App: React.FC = () => {
               />
               <Route
                 path="/dashboard/owner/create-listing"
+                element={
+                  <ProtectedRoute allowedRoles={['OWNER', 'ADMIN']}>
+                    <CreateListingPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/dashboard/owner/edit-listing/:id"
                 element={
                   <ProtectedRoute allowedRoles={['OWNER', 'ADMIN']}>
                     <CreateListingPage />

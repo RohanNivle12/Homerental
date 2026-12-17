@@ -16,6 +16,9 @@ import {
   Home,
   Check,
   Sparkles,
+  Pause,
+  Shield,
+  Building,
 } from 'lucide-react';
 import { propertyApi } from '../services/api';
 import { Property } from '../types';
@@ -25,6 +28,7 @@ import { ScheduleVisitModal } from '../components/property/ScheduleVisitModal';
 import { ReportModal } from '../components/property/ReportModal';
 import { MapView } from '../components/map/MapView';
 import { PropertyCard } from '../components/property/PropertyCard';
+import { PropertyReviewsSection } from '../components/reviews/PropertyReviewsSection';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { useAuth } from '../context/AuthContext';
 
@@ -158,6 +162,39 @@ export const PropertyDetailsPage: React.FC = () => {
           <div className="lg:col-span-2 space-y-8">
             {/* Title & Basic Specs */}
             <div className="bg-white p-6 rounded-3xl border border-gray-200/80 shadow-xs space-y-4">
+              {/* Rented or Paused Banner */}
+              {property.status === 'RENTED' && (
+                <div className="p-3.5 bg-purple-50 border border-purple-200 text-purple-900 rounded-2xl flex items-center gap-2.5 text-xs font-bold">
+                  <Home className="w-4 h-4 text-purple-700 shrink-0" />
+                  <span>Currently Rented / Unavailable — This property has been leased and is not accepting visits or inquiries.</span>
+                </div>
+              )}
+
+              {property.status === 'PAUSED' && (
+                <div className="p-3.5 bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl flex items-center gap-2.5 text-xs font-bold">
+                  <Pause className="w-4 h-4 text-amber-700 shrink-0" />
+                  <span>Listing Paused — The owner has temporarily deactivated this listing.</span>
+                </div>
+              )}
+
+              {/* Private Energy Bill badge for Owner / Admin */}
+              {property.energyBillUrl && (user?.id === property.ownerId || user?.role === 'ADMIN') && (
+                <div className="p-3 bg-amber-50/70 border border-amber-200 text-amber-900 rounded-2xl flex items-center justify-between text-xs">
+                  <span className="font-semibold flex items-center gap-2">
+                    <Shield className="w-4 h-4 text-amber-600" />
+                    Private Owner Energy Bill Attached
+                  </span>
+                  <a
+                    href={property.energyBillUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-blue-600 hover:underline font-bold text-[11px]"
+                  >
+                    View Document →
+                  </a>
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center gap-2">
                 <span className="px-3 py-1 bg-blue-50 text-blue-700 text-xs font-bold uppercase rounded-lg">
                   {property.propertyType.replace('_', ' ')}
@@ -165,6 +202,16 @@ export const PropertyDetailsPage: React.FC = () => {
                 <span className="px-3 py-1 bg-slate-100 text-slate-800 text-xs font-semibold rounded-lg">
                   {property.furnishing.replace('_', ' ')}
                 </span>
+                {property.status === 'RENTED' && (
+                  <span className="px-3 py-1 bg-purple-100 text-purple-800 text-xs font-bold rounded-lg flex items-center gap-1">
+                    <Home className="w-3.5 h-3.5" /> Rented
+                  </span>
+                )}
+                {property.status === 'PAUSED' && (
+                  <span className="px-3 py-1 bg-amber-100 text-amber-800 text-xs font-bold rounded-lg flex items-center gap-1">
+                    <Pause className="w-3.5 h-3.5" /> Paused
+                  </span>
+                )}
                 {property.owner?.ownerVerification?.status === 'APPROVED' && (
                   <span className="px-3 py-1 bg-emerald-50 text-emerald-700 text-xs font-semibold rounded-lg flex items-center gap-1">
                     <ShieldCheck className="w-3.5 h-3.5" /> Verified Landlord
@@ -215,6 +262,55 @@ export const PropertyDetailsPage: React.FC = () => {
                   </div>
                 </div>
               </div>
+
+              {/* PG / Co-Living Specific Specifications */}
+              {property.propertyType === 'PG' && (
+                <div className="mt-4 pt-4 border-t border-gray-100 space-y-3">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-blue-900 flex items-center gap-1.5">
+                    <Building className="w-3.5 h-3.5 text-blue-600" />
+                    PG & Co-Living Specifications
+                  </h4>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                    <div className="p-3 bg-blue-50/60 rounded-xl border border-blue-100">
+                      <span className="text-slate-500 block mb-0.5 text-[11px]">Gender Policy</span>
+                      <strong className="text-slate-900 font-bold">
+                        {property.pgGender === 'MALE'
+                          ? 'Boys Only'
+                          : property.pgGender === 'FEMALE'
+                          ? 'Girls Only'
+                          : 'Co-Living / Any'}
+                      </strong>
+                    </div>
+                    <div className="p-3 bg-blue-50/60 rounded-xl border border-blue-100">
+                      <span className="text-slate-500 block mb-0.5 text-[11px]">Room Sharing</span>
+                      <strong className="text-slate-900 font-bold">
+                        {property.pgSharingType ? `${property.pgSharingType.replace('_', '+')} Sharing` : 'Single / Double'}
+                      </strong>
+                    </div>
+                    <div className="p-3 bg-blue-50/60 rounded-xl border border-blue-100">
+                      <span className="text-slate-500 block mb-0.5 text-[11px]">Meals & Food</span>
+                      <strong className="text-slate-900 font-bold">
+                        {property.pgFoodIncluded ? `Included (${property.pgFoodType || 'Veg/Non-Veg'})` : 'Extra / Self-Cook'}
+                      </strong>
+                    </div>
+                    <div className="p-3 bg-blue-50/60 rounded-xl border border-blue-100">
+                      <span className="text-slate-500 block mb-0.5 text-[11px]">Beds Available</span>
+                      <strong className="text-slate-900 font-bold">
+                        {property.pgAvailableBeds !== undefined && property.pgAvailableBeds !== null
+                          ? `${property.pgAvailableBeds} / ${property.pgTotalBeds || '?'} Beds`
+                          : 'Available Now'}
+                      </strong>
+                    </div>
+                  </div>
+
+                  {property.pgRules && (
+                    <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 text-xs">
+                      <span className="font-bold text-slate-700 block mb-1">PG Rules & Policies:</span>
+                      <p className="text-slate-600 leading-relaxed whitespace-pre-line">{property.pgRules}</p>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Description */}
@@ -307,35 +403,55 @@ export const PropertyDetailsPage: React.FC = () => {
               </div>
 
               {/* Primary Call to Action buttons */}
-              <div className="space-y-3">
-                <button
-                  onClick={() => {
-                    if (!isAuthenticated) {
-                      alert('Please log in as a Tenant to schedule a visit.');
-                      return;
-                    }
-                    setVisitOpen(true);
-                  }}
-                  className="w-full py-3.5 px-4 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-bold rounded-2xl shadow-md shadow-blue-600/30 flex items-center justify-center gap-2 transition hover:scale-[1.01]"
-                >
-                  <Calendar className="w-4 h-4" />
-                  Schedule a Visit
-                </button>
+              {property.status === 'RENTED' ? (
+                <div className="p-4 bg-purple-50 border border-purple-200 rounded-2xl text-center space-y-1.5">
+                  <div className="text-xs font-bold text-purple-900 flex items-center justify-center gap-1.5">
+                    <Home className="w-4 h-4 text-purple-700" /> Currently Rented Out
+                  </div>
+                  <p className="text-[11px] text-purple-700">
+                    This property has been leased and is not currently accepting new inspection visits or tenant inquiries.
+                  </p>
+                </div>
+              ) : property.status === 'PAUSED' ? (
+                <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-center space-y-1.5">
+                  <div className="text-xs font-bold text-amber-900 flex items-center justify-center gap-1.5">
+                    <Pause className="w-4 h-4 text-amber-700" /> Listing Temporarily Inactive
+                  </div>
+                  <p className="text-[11px] text-amber-700">
+                    The owner has temporarily paused visits and inquiries for this property.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <button
+                    onClick={() => {
+                      if (!isAuthenticated) {
+                        alert('Please log in as a Tenant to schedule a visit.');
+                        return;
+                      }
+                      setVisitOpen(true);
+                    }}
+                    className="w-full py-3.5 px-4 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-bold rounded-2xl shadow-md shadow-blue-600/30 flex items-center justify-center gap-2 transition hover:scale-[1.01]"
+                  >
+                    <Calendar className="w-4 h-4" />
+                    Schedule a Visit
+                  </button>
 
-                <button
-                  onClick={() => {
-                    if (!isAuthenticated) {
-                      alert('Please log in as a Tenant to send an inquiry.');
-                      return;
-                    }
-                    setInquiryOpen(true);
-                  }}
-                  className="w-full py-3 px-4 bg-navy-900 hover:bg-slate-800 text-white font-semibold text-sm rounded-2xl flex items-center justify-center gap-2 transition"
-                >
-                  <Send className="w-4 h-4" />
-                  Contact Landlord
-                </button>
-              </div>
+                  <button
+                    onClick={() => {
+                      if (!isAuthenticated) {
+                        alert('Please log in as a Tenant to send an inquiry.');
+                        return;
+                      }
+                      setInquiryOpen(true);
+                    }}
+                    className="w-full py-3 px-4 bg-navy-900 hover:bg-slate-800 text-white font-semibold text-sm rounded-2xl flex items-center justify-center gap-2 transition"
+                  >
+                    <Send className="w-4 h-4" />
+                    Contact Landlord
+                  </button>
+                </div>
+              )}
 
               {/* Owner Profile Overview */}
               {property.owner && (
@@ -365,6 +481,23 @@ export const PropertyDetailsPage: React.FC = () => {
             </div>
           </div>
         </div>
+
+        {/* Tenant Reviews & Ratings Section */}
+        <PropertyReviewsSection
+          propertyId={property.id}
+          propertyTitle={property.title}
+          onStatsUpdated={(stats) =>
+            setProperty((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    averageRating: stats.averageRating,
+                    reviewCount: stats.totalReviews,
+                  }
+                : prev
+            )
+          }
+        />
 
         {/* Similar Properties Section */}
         {similar.length > 0 && (

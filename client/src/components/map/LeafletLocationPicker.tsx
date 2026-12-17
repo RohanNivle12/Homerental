@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import { MapPin, Search, Navigation, AlertCircle } from 'lucide-react';
+import { locationApi } from '../../services/api';
+import { getMapTileConfig, getFallbackTileConfig, TileProviderConfig } from '../../utils/mapConfig';
 
 interface LeafletLocationPickerProps {
   latitude: number;
@@ -41,11 +43,23 @@ export const LeafletLocationPicker: React.FC<LeafletLocationPickerProps> = ({
       attributionControl: true,
     });
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors',
-    }).addTo(map);
+    const primaryConfig: TileProviderConfig = getMapTileConfig();
+    const fallbackConfig: TileProviderConfig = getFallbackTileConfig(primaryConfig.id);
+
+    let tileLayer = L.tileLayer(primaryConfig.url, primaryConfig.options);
+    let hasFallenBack = false;
+
+    tileLayer.on('tileerror', (error) => {
+      if (!hasFallenBack && mapInstanceRef.current) {
+        hasFallenBack = true;
+        console.warn(`[LeafletLocationPicker] Tile error with ${primaryConfig.name}. Falling back to ${fallbackConfig.name}.`, error);
+        mapInstanceRef.current.removeLayer(tileLayer);
+        const fallbackLayer = L.tileLayer(fallbackConfig.url, fallbackConfig.options);
+        fallbackLayer.addTo(mapInstanceRef.current);
+      }
+    });
+
+    tileLayer.addTo(map);
 
     // Custom draggable pin icon
     const pinIcon = L.divIcon({
@@ -83,11 +97,23 @@ export const LeafletLocationPicker: React.FC<LeafletLocationPickerProps> = ({
     mapInstanceRef.current = map;
     markerRef.current = marker;
 
-    setTimeout(() => {
+    const resizeObserver = new ResizeObserver(() => {
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.invalidateSize();
+      }
+    });
+
+    if (mapContainerRef.current) {
+      resizeObserver.observe(mapContainerRef.current);
+    }
+
+    const initTimer = setTimeout(() => {
       map.invalidateSize();
-    }, 200);
+    }, 150);
 
     return () => {
+      clearTimeout(initTimer);
+      resizeObserver.disconnect();
       map.remove();
       mapInstanceRef.current = null;
       markerRef.current = null;
@@ -105,7 +131,7 @@ export const LeafletLocationPicker: React.FC<LeafletLocationPickerProps> = ({
     }
   }, [latitude, longitude]);
 
-  // Search Address via OpenStreetMap Nominatim Free Geocoder
+  // Search Address via Server-side Geocoding & Local Admin Location Directory
   const handleSearchAddress = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
@@ -114,29 +140,61 @@ export const LeafletLocationPicker: React.FC<LeafletLocationPickerProps> = ({
     setSearchError(null);
 
     try {
-      const query = encodeURIComponent(`${searchQuery}, India`);
-      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${query}&limit=1`, {
-        headers: {
-          'Accept-Language': 'en',
-        },
-      });
-
-      const data = await res.json();
-      if (data && data.length > 0) {
-        const item = data[0];
+      // 1. Primary: Use backend geocoding endpoint with server-side caching & rate-limiting (avoids browser 403)
+      const res = await locationApi.geocodeAddress(searchQuery.trim());
+      if (res && res.results && res.results.length > 0) {
+        const item = res.results[0];
         const newLat = parseFloat(item.lat);
-        const newLng = parseFloat(item.lon);
+        const newLng = parseFloat(item.lng);
 
-        if (mapInstanceRef.current && markerRef.current) {
-          mapInstanceRef.current.setView([newLat, newLng], 15);
-          markerRef.current.setLatLng([newLat, newLng]);
+        if (!isNaN(newLat) && !isNaN(newLng)) {
+          if (mapInstanceRef.current && markerRef.current) {
+            mapInstanceRef.current.setView([newLat, newLng], 15);
+            markerRef.current.setLatLng([newLat, newLng]);
+          }
+          onLocationChange(newLat, newLng, item.displayName || searchQuery);
+          return;
         }
-        onLocationChange(newLat, newLng, item.display_name);
-      } else {
-        setSearchError('Location not found. Try searching with city or postal code.');
       }
-    } catch (err) {
-      setSearchError('Search service unavailable. You can click on the map or enter coordinates directly.');
+
+      // 2. Fallback: Search local administrative directory (states, districts, subdistricts, villages)
+      const localRes = await locationApi.searchLocations(searchQuery.trim());
+      if (localRes && localRes.results && localRes.results.length > 0) {
+        const locWithCoords = localRes.results.find((loc) => loc.latitude && loc.longitude);
+        if (locWithCoords && locWithCoords.latitude && locWithCoords.longitude) {
+          const newLat = locWithCoords.latitude;
+          const newLng = locWithCoords.longitude;
+          if (mapInstanceRef.current && markerRef.current) {
+            mapInstanceRef.current.setView([newLat, newLng], 15);
+            markerRef.current.setLatLng([newLat, newLng]);
+          }
+          onLocationChange(newLat, newLng, locWithCoords.breadcrumb || locWithCoords.name);
+          return;
+        }
+      }
+
+      setSearchError('Location not found. Try searching with city name, district, or postal code.');
+    } catch (err: any) {
+      // 3. Fallback to local administrative search if geocode service errored
+      try {
+        const localRes = await locationApi.searchLocations(searchQuery.trim());
+        if (localRes && localRes.results && localRes.results.length > 0) {
+          const locWithCoords = localRes.results.find((loc) => loc.latitude && loc.longitude);
+          if (locWithCoords && locWithCoords.latitude && locWithCoords.longitude) {
+            const newLat = locWithCoords.latitude;
+            const newLng = locWithCoords.longitude;
+            if (mapInstanceRef.current && markerRef.current) {
+              mapInstanceRef.current.setView([newLat, newLng], 15);
+              markerRef.current.setLatLng([newLat, newLng]);
+            }
+            onLocationChange(newLat, newLng, locWithCoords.breadcrumb || locWithCoords.name);
+            return;
+          }
+        }
+      } catch (fallbackErr) {
+        // ignore
+      }
+      setSearchError('Search service temporarily unavailable. You can click on the map or enter coordinates directly.');
     } finally {
       setSearching(false);
     }

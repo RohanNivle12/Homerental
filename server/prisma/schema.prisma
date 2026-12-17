@@ -25,6 +25,7 @@ enum PropertyType {
   VILLA
   STUDIO
   PENTHOUSE
+  PG
 }
 
 enum FurnishingStatus {
@@ -72,6 +73,32 @@ enum VerificationStatus {
   REJECTED
 }
 
+enum ReviewModerationStatus {
+  PUBLISHED
+  FLAGGED
+  HIDDEN
+}
+
+enum FeedbackCategory {
+  WEBSITE_BUG
+  LISTING_PROBLEM
+  LOCATION_INCORRECT
+  SEARCH_FILTER_PROBLEM
+  MAP_PROBLEM
+  OWNER_EXPERIENCE
+  TENANT_EXPERIENCE
+  FEATURE_REQUEST
+  OTHER
+}
+
+enum FeedbackStatus {
+  NEW
+  UNDER_REVIEW
+  IN_PROGRESS
+  RESOLVED
+  REJECTED
+}
+
 model User {
   id              String        @id @default(uuid())
   fullName        String
@@ -94,6 +121,13 @@ model User {
   ownerVerification  OwnerVerification?
   auditLogs          AuditLog[]          @relation("UserAudits")
   passwordResetTokens PasswordResetToken[]
+  reviewedLocations  UnverifiedLocationEntry[] @relation("ReviewedLocations")
+  propertyReviews    PropertyReview[]          @relation("TenantReviews")
+  reviewReplies      ReviewReply[]             @relation("OwnerReviewReplies")
+  reviewReports      ReviewReport[]            @relation("UserReviewReports")
+  reviewHelpfulVotes ReviewHelpfulVote[]
+  feedbacks          UserFeedback[]            @relation("UserFeedbacks")
+  feedbackAdminNotes FeedbackAdminNote[]       @relation("AdminFeedbackNotes")
 
   @@index([email])
   @@index([role])
@@ -122,39 +156,75 @@ model Property {
   status           PropertyStatus   @default(AVAILABLE)
   moderationStatus ModerationStatus @default(PENDING)
   rejectionReason  String?          @db.Text
+  energyBillUrl    String?          @db.Text
   viewsCount       Int              @default(0)
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
 
+  // PG (Paying Guest) / Co-living & Accommodation Fields
+  accommodationType  String?          // FAMILY, BACHELOR_MALE, BACHELOR_FEMALE, BACHELOR_ANY, PG, ANY
+  pgSharingType      String?          // SINGLE, DOUBLE, TRIPLE, FOUR_PLUS, ANY
+  pgGender           String?          // MALE, FEMALE, CO_LIVING
+  pgFoodIncluded     Boolean          @default(false)
+  pgFoodType         String?          // VEG, NON_VEG, BOTH, NONE
+  pgTotalBeds        Int?
+  pgAvailableBeds    Int?
+  pgAttachedBathroom Boolean          @default(false)
+  pgRules            String?          @db.Text
+
   // Optional hierarchical location links (LGD India)
-  stateId          String?
-  districtId       String?
-  subdistrictId    String?
-  villageId        String?
+  stateId                    String?
+  districtId                 String?
+  subdistrictId              String?
+  villageId                  String?
+  localityId                 String?
+
+  // Manual user-entered location fields (preserved separately from verified LGD IDs)
+  manualDistrictName         String?
+  manualTalukaName           String?
+  manualVillageName          String?
+  manualTownName             String?
+  manualLocalityName         String?
+  locationVerificationStatus String           @default("VERIFIED") // VERIFIED | UNVERIFIED | REJECTED
 
   owner            User             @relation("OwnerProperties", fields: [ownerId], references: [id], onDelete: Cascade)
   stateRel         State?           @relation(fields: [stateId], references: [id], onDelete: SetNull)
   districtRel      District?        @relation(fields: [districtId], references: [id], onDelete: SetNull)
   subdistrictRel   Subdistrict?     @relation(fields: [subdistrictId], references: [id], onDelete: SetNull)
   villageRel       Village?         @relation(fields: [villageId], references: [id], onDelete: SetNull)
+  localityRel      Locality?        @relation(fields: [localityId], references: [id], onDelete: SetNull)
   images           PropertyImage[]
   amenities        PropertyAmenity[]
   favorites        Favorite[]
   inquiries        Inquiry[]
   visitRequests    VisitRequest[]
   reports          PropertyReport[]
+  unverifiedLocations UnverifiedLocationEntry[]
+  reviews          PropertyReview[]
 
   @@index([ownerId])
+  @@index([propertyType])
+  @@index([accommodationType])
   @@index([city])
   @@index([locality])
   @@index([state])
+  @@index([postalCode])
   @@index([stateId])
   @@index([districtId])
   @@index([subdistrictId])
   @@index([villageId])
+  @@index([localityId])
+  @@index([locationVerificationStatus])
+  @@index([manualDistrictName])
+  @@index([manualTalukaName])
+  @@index([manualVillageName])
+  @@index([manualTownName])
+  @@index([manualLocalityName])
   @@index([monthlyRent])
   @@index([status])
   @@index([moderationStatus])
+  @@index([status, moderationStatus, stateId, districtId, subdistrictId])
+  @@index([status, moderationStatus, propertyType, monthlyRent])
   @@index([latitude, longitude])
 }
 
@@ -330,51 +400,114 @@ model PasswordResetToken {
 model State {
   id         String     @id @default(uuid())
   code       String     @unique
+  lgdCode    String?    @unique
   name       String     @unique
+  nameLocal  String?
   type       String     @default("STATE")
-  districts  District[]
-  properties Property[]
+  isActive   Boolean    @default(true)
+  districts           District[]
+  properties          Property[]
+  unverifiedLocations UnverifiedLocationEntry[]
 
   @@index([name])
+  @@index([isActive])
 }
 
 model District {
-  id           String        @id @default(uuid())
-  stateId      String
-  name         String
-  headquarters String?
-  state        State         @relation(fields: [stateId], references: [id], onDelete: Cascade)
-  subdistricts Subdistrict[]
-  properties   Property[]
+  id             String        @id @default(uuid())
+  stateId        String
+  name           String
+  nameLocal      String?
+  headquarters   String?
+  region         String?       // Administrative / Revenue Division (e.g. Konkan, Pune, Nashik, Chhatrapati Sambhajinagar, Amravati, Nagpur)
+  lgdCode        String?       // Official LGD District Code (null if unverified)
+  lgdFullCode    String?       // Official 15-digit LGD hierarchy code
+  census2011Code String?
+  aliases        String?       @db.Text // Pipe or comma-separated historical/alternative names
+  isActive       Boolean       @default(true)
+  state          State         @relation(fields: [stateId], references: [id], onDelete: Cascade)
+  subdistricts        Subdistrict[]
+  localities          Locality[]
+  properties          Property[]
+  unverifiedLocations UnverifiedLocationEntry[]
 
   @@unique([stateId, name])
+  @@unique([stateId, lgdCode])
   @@index([stateId])
   @@index([name])
+  @@index([region])
+  @@index([lgdCode])
+  @@index([isActive])
 }
 
 model Subdistrict {
-  id         String     @id @default(uuid())
-  districtId String
-  name       String
-  district   District   @relation(fields: [districtId], references: [id], onDelete: Cascade)
-  villages   Village[]
-  properties Property[]
+  id             String     @id @default(uuid())
+  districtId     String
+  name           String
+  nameLocal      String?
+  lgdCode        String?    // Official LGD Subdistrict/Taluka Code (null if unverified)
+  lgdFullCode    String?
+  census2011Code String?
+  aliases        String?    @db.Text
+  isActive       Boolean    @default(true)
+  district       District   @relation(fields: [districtId], references: [id], onDelete: Cascade)
+  villages       Village[]
+  localities          Locality[]
+  properties          Property[]
+  unverifiedLocations UnverifiedLocationEntry[]
 
   @@unique([districtId, name])
+  @@unique([districtId, lgdCode])
   @@index([districtId])
   @@index([name])
+  @@index([lgdCode])
+  @@index([isActive])
 }
 
 model Village {
-  id            String      @id @default(uuid())
-  subdistrictId String
+  id             String      @id @default(uuid())
+  subdistrictId  String
+  name           String
+  nameLocal      String?
+  lgdCode        String?     // Official LGD Village/Town Code (null if unverified)
+  lgdFullCode    String?
+  census2011Code String?
+  isUrban        Boolean     @default(false)
+  isActive       Boolean     @default(true)
+  subdistrict    Subdistrict @relation(fields: [subdistrictId], references: [id], onDelete: Cascade)
+  localities          Locality[]
+  properties          Property[]
+  unverifiedLocations UnverifiedLocationEntry[]
+
+  @@unique([subdistrictId, lgdCode])
+  @@index([subdistrictId])
+  @@index([subdistrictId, name])
+  @@index([name])
+  @@index([lgdCode])
+  @@index([isActive])
+}
+
+model Locality {
+  id            String       @id @default(uuid())
+  districtId    String
+  subdistrictId String?
+  villageId     String?
   name          String
-  isUrban       Boolean     @default(false)
-  subdistrict   Subdistrict @relation(fields: [subdistrictId], references: [id], onDelete: Cascade)
+  pincode       String?
+  isVerified    Boolean      @default(false)
+  isActive      Boolean      @default(true)
+  district      District     @relation(fields: [districtId], references: [id], onDelete: Cascade)
+  subdistrict   Subdistrict? @relation(fields: [subdistrictId], references: [id], onDelete: SetNull)
+  village       Village?     @relation(fields: [villageId], references: [id], onDelete: SetNull)
   properties    Property[]
 
+  @@unique([districtId, name])
+  @@index([districtId])
   @@index([subdistrictId])
+  @@index([villageId])
   @@index([name])
+  @@index([pincode])
+  @@index([isActive])
 }
 
 model PincodeDirectory {
@@ -390,5 +523,170 @@ model PincodeDirectory {
   @@index([pincode])
   @@index([districtName])
   @@index([stateName])
+}
+
+model UnverifiedLocationEntry {
+  id                String       @id @default(uuid())
+  level             String       // DISTRICT | TALUKA | VILLAGE | TOWN | LOCALITY
+  enteredName       String
+  normalizedName    String
+  correctedName     String?
+  stateId           String?
+  districtId        String?
+  subdistrictId     String?
+  villageId         String?
+  pincode           String?
+  propertyId        String?
+  submissionCount   Int          @default(1)
+  status            String       @default("UNVERIFIED") // UNVERIFIED | APPROVED | MATCHED | REJECTED
+  matchedLocationId String?
+  adminNotes        String?      @db.Text
+  reviewedById      String?
+  reviewedAt        DateTime?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  stateRel          State?       @relation(fields: [stateId], references: [id], onDelete: SetNull)
+  districtRel       District?    @relation(fields: [districtId], references: [id], onDelete: SetNull)
+  subdistrictRel    Subdistrict? @relation(fields: [subdistrictId], references: [id], onDelete: SetNull)
+  villageRel        Village?     @relation(fields: [villageId], references: [id], onDelete: SetNull)
+  property          Property?    @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  reviewedBy        User?        @relation("ReviewedLocations", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([level])
+  @@index([normalizedName])
+  @@index([stateId, districtId, subdistrictId])
+  @@index([propertyId])
+}
+
+model PropertyReview {
+  id                  String                 @id @default(uuid())
+  propertyId          String
+  userId              String
+  overallRating       Int
+  conditionRating     Int
+  locationRating      Int
+  cleanlinessRating   Int
+  communicationRating Int
+  valueRating         Int
+  comment             String                 @db.Text
+  photoUrls           String?                @db.Text // JSON array of validated image URLs
+  isVerifiedTenant    Boolean                @default(false)
+  verifiedVia         String?                // COMPLETED_VISIT | CONFIRMED_VISIT | CONFIRMED_RENTAL
+  helpfulCount        Int                    @default(0)
+  moderationStatus    ReviewModerationStatus @default(PUBLISHED)
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+
+  property            Property               @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  user                User                   @relation("TenantReviews", fields: [userId], references: [id], onDelete: Cascade)
+  reply               ReviewReply?
+  reports             ReviewReport[]
+  helpfulVotes        ReviewHelpfulVote[]
+
+  @@unique([propertyId, userId])
+  @@index([propertyId, moderationStatus, createdAt])
+  @@index([userId, createdAt])
+  @@index([overallRating])
+  @@index([helpfulCount])
+}
+
+model ReviewHelpfulVote {
+  id        String         @id @default(uuid())
+  reviewId  String
+  userId    String
+  createdAt DateTime       @default(now())
+
+  review    PropertyReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([reviewId, userId])
+  @@index([reviewId])
+  @@index([userId])
+}
+
+model ReviewReply {
+  id        String         @id @default(uuid())
+  reviewId  String         @unique
+  ownerId   String
+  replyText String         @db.Text
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  review    PropertyReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  owner     User           @relation("OwnerReviewReplies", fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId])
+}
+
+model ReviewReport {
+  id         String         @id @default(uuid())
+  reviewId   String
+  reporterId String
+  reason     String
+  details    String?        @db.Text
+  status     ReportStatus   @default(PENDING)
+  adminNotes String?        @db.Text
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  review     PropertyReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  reporter   User           @relation("UserReviewReports", fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@unique([reviewId, reporterId])
+  @@index([reviewId])
+  @@index([status])
+}
+
+model UserFeedback {
+  id                String               @id @default(uuid())
+  userId            String
+  category          FeedbackCategory
+  subject           String
+  description       String               @db.Text
+  contactPreference String?
+  status            FeedbackStatus       @default(NEW)
+  adminReply        String?              @db.Text
+  resolvedAt        DateTime?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  user              User                 @relation("UserFeedbacks", fields: [userId], references: [id], onDelete: Cascade)
+  attachments       FeedbackAttachment[]
+  adminNotes        FeedbackAdminNote[]
+
+  @@index([userId, createdAt])
+  @@index([status])
+  @@index([category])
+  @@index([createdAt])
+}
+
+model FeedbackAttachment {
+  id           String       @id @default(uuid())
+  feedbackId   String
+  url          String       @db.Text
+  publicId     String?
+  mimeType     String?
+  originalName String?
+  createdAt    DateTime     @default(now())
+
+  feedback     UserFeedback @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
+
+  @@index([feedbackId])
+}
+
+model FeedbackAdminNote {
+  id         String       @id @default(uuid())
+  feedbackId String
+  adminId    String
+  note       String       @db.Text
+  createdAt  DateTime     @default(now())
+
+  feedback   UserFeedback @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
+  admin      User         @relation("AdminFeedbackNotes", fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([feedbackId, createdAt])
+  @@index([adminId])
 }
 

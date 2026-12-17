@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Home, ShieldCheck, Mail, Phone, MapPin, Heart } from 'lucide-react';
+import { ShieldCheck, Mail, Phone, MapPin } from 'lucide-react';
+import { BrandLogo } from './BrandLogo';
 
 export const Footer: React.FC = () => {
   return (
@@ -9,14 +10,7 @@ export const Footer: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 pb-12 border-b border-slate-800">
           {/* Brand info */}
           <div className="lg:col-span-2 space-y-4">
-            <Link to="/" className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/20">
-                <Home className="w-5 h-5" />
-              </div>
-              <span className="text-2xl font-bold tracking-tight text-white">
-                Home<span className="text-blue-500">Finder</span>
-              </span>
-            </Link>
+            <BrandLogo size="md" surface="dark" />
             <p className="text-sm text-slate-400 max-w-sm leading-relaxed">
               India's transparent, zero-brokerage rental discovery platform. Direct connection between verified home owners and tenants with scheduled visits and interactive map search.
             </p>
@@ -112,7 +106,10 @@ export const Footer: React.FC = () => {
               <li className="flex items-center gap-2 text-slate-400">
                 <MapPin className="w-4 h-4 text-blue-400" /> Bangalore, India
               </li>
-              <li className="pt-2">
+              <li className="pt-2 flex items-center gap-4">
+                <Link to="/feedback" className="text-emerald-400 hover:underline text-xs font-semibold">
+                  Submit Feedback
+                </Link>
                 <Link to="/login" className="text-blue-400 hover:underline text-xs">
                   Admin Sign In
                 </Link>
