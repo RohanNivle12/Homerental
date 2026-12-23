@@ -93,9 +93,7 @@ export const CreateListingPage: React.FC = () => {
   const [selectedAmenityIds, setSelectedAmenityIds] = useState<string[]>([]);
   const [imageFiles, setImageFiles] = useState<File[]>([]);
   const [imagePreviews, setImagePreviews] = useState<string[]>([]);
-  const [imageUrls, setImageUrls] = useState<string[]>([
-    'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=1000',
-  ]);
+  const [imageUrls, setImageUrls] = useState<string[]>([]);
 
   // Private Home Energy Bill State
   const [energyBillFile, setEnergyBillFile] = useState<File | null>(null);
@@ -233,6 +231,7 @@ export const CreateListingPage: React.FC = () => {
     setImagePreviews((prev) => [...prev, ...newPreviews]);
 
     // Upload to server
+    setError(null);
     setUploadingImages(true);
     try {
       const res = await propertyApi.uploadImages(files);
@@ -240,7 +239,7 @@ export const CreateListingPage: React.FC = () => {
         setImageUrls((prev) => [...prev, ...res.images.map((img) => img.url)]);
       }
     } catch (err: any) {
-      alert(err.message || 'Image upload failed. Default photo will be used.');
+      setError(err?.message || 'Image upload failed. Please check file format/size (JPG, PNG, WebP max 5MB) and try again.');
     } finally {
       setUploadingImages(false);
     }
@@ -391,15 +390,25 @@ export const CreateListingPage: React.FC = () => {
     setError(null);
     setDraftSavedBanner(null);
 
-    // Strict Field Validations for Publishing
-    if (!title.trim() || title.trim().length < 5) {
-      setError('Listing Title must be at least 5 characters long.');
+    // Essential Field Validations for Publishing (no arbitrary min word/character restrictions)
+    if (!title.trim()) {
+      setError('Property listing title is required.');
+      setStep(1);
+      return;
+    }
+    if (title.trim().length > 150) {
+      setError('Listing title cannot exceed 150 characters.');
       setStep(1);
       return;
     }
 
-    if (!description.trim() || description.trim().length < 20) {
-      setError('Description must be at least 20 characters long to help prospective tenants.');
+    if (!description.trim()) {
+      setError('Property description is required.');
+      setStep(1);
+      return;
+    }
+    if (description.trim().length > 5000) {
+      setError('Property description cannot exceed 5000 characters.');
       setStep(1);
       return;
     }
@@ -422,8 +431,13 @@ export const CreateListingPage: React.FC = () => {
       '';
     const resolvedPostalCode = locationHierarchy.postalCode || postalCode || '';
 
-    if (!address.trim() || address.trim().length < 5) {
-      setError('Complete property address is required (at least 5 characters).');
+    if (!address.trim()) {
+      setError('Property address is required.');
+      setStep(2);
+      return;
+    }
+    if (address.trim().length > 500) {
+      setError('Property address cannot exceed 500 characters.');
       setStep(2);
       return;
     }
@@ -473,8 +487,8 @@ export const CreateListingPage: React.FC = () => {
       return;
     }
 
-    if (imageUrls.length === 0) {
-      setError('Please upload at least 1 property photograph before publishing.');
+    if (uploadingImages || uploadingEnergyBill) {
+      setError('Please wait for file uploads to complete before publishing.');
       setStep(4);
       return;
     }

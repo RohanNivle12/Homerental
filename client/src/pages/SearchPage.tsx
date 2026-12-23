@@ -484,11 +484,9 @@ export const SearchPage: React.FC = () => {
                 ? `${totalCount} Rented Properties`
                 : `${totalCount} Homes Available`}
             </span>
-            {activeLocationLabel && (
-              <span className="px-2.5 py-1 bg-blue-50 text-blue-700 text-xs font-semibold rounded-full flex items-center gap-1">
-                <MapPin className="w-3 h-3" /> {activeLocationLabel}
-              </span>
-            )}
+            <span className="px-2.5 py-1 bg-blue-50 text-blue-700 text-xs font-semibold rounded-full flex items-center gap-1">
+              <MapPin className="w-3 h-3" /> {activeLocationLabel || 'All India'}
+            </span>
             {ownerVerifiedOnly && (
               <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 text-xs font-semibold rounded-full flex items-center gap-1">
                 <ShieldCheck className="w-3 h-3" /> Verified Only
@@ -748,6 +746,7 @@ export const SearchPage: React.FC = () => {
                 layout="stacked"
                 showLocalityInput={true}
                 showPincodeInput={true}
+                defaultAllIndia={true}
               />
             </div>
 

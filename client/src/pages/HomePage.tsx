@@ -38,13 +38,30 @@ export const HomePage: React.FC = () => {
   // Featured properties
   const [featured, setFeatured] = useState<Property[]>([]);
   const [loading, setLoading] = useState(true);
+  const [statesError, setStatesError] = useState<string | null>(null);
+  const [propertiesError, setPropertiesError] = useState<string | null>(null);
 
-  // Load States list on mount
-  useEffect(() => {
+  const loadStates = () => {
+    setStatesError(null);
     locationApi
       .getStates()
       .then((res) => setStates(res.states || []))
-      .catch((err) => console.error(err));
+      .catch((err: any) => setStatesError(err?.message || 'Could not load India locations.'));
+  };
+
+  const loadFeatured = () => {
+    setLoading(true);
+    setPropertiesError(null);
+    propertyApi
+      .getProperties({ limit: 6, sortBy: 'newest' })
+      .then((res) => setFeatured(res.properties || []))
+      .catch((err: any) => setPropertiesError(err?.message || 'Unable to load rental homes from server.'))
+      .finally(() => setLoading(false));
+  };
+
+  // Load States list on mount
+  useEffect(() => {
+    loadStates();
   }, []);
 
   // Fetch location suggestions when typing keyword
@@ -67,11 +84,7 @@ export const HomePage: React.FC = () => {
   }, [keyword]);
 
   useEffect(() => {
-    propertyApi
-      .getProperties({ limit: 6, sortBy: 'newest' })
-      .then((res) => setFeatured(res.properties || []))
-      .catch((err) => console.error(err))
-      .finally(() => setLoading(false));
+    loadFeatured();
   }, []);
 
   const handleSearch = (e: React.FormEvent) => {
@@ -104,10 +117,6 @@ export const HomePage: React.FC = () => {
     if (maxRent) params.append('maxRent', maxRent);
 
     navigate(`/search?${params.toString()}`);
-  };
-
-  const handleLocalityClick = (selectedCity: string, locality: string) => {
-    navigate(`/search?city=${selectedCity}&locality=${locality}`);
   };
 
   return (
@@ -147,7 +156,7 @@ export const HomePage: React.FC = () => {
                   onChange={(e) => setSelectedStateId(e.target.value)}
                   className="w-full bg-transparent font-semibold text-slate-800 text-sm focus:outline-none cursor-pointer truncate"
                 >
-                  <option value="">All India (36 States/UTs)</option>
+                  <option value="">All India</option>
                   {states.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}
@@ -246,39 +255,33 @@ export const HomePage: React.FC = () => {
             </form>
           </div>
 
-          {/* Quick Locality chips */}
+          {/* Dynamic Quick Explore chips from DB States (no hardcoded city list) */}
           <div className="flex flex-wrap items-center justify-center gap-2 pt-4 text-xs">
-            <span className="text-slate-400">Popular Localities:</span>
-            <button
-              onClick={() => handleLocalityClick('Bangalore', 'Indiranagar')}
-              className="px-3 py-1 bg-white/10 hover:bg-white/20 rounded-full border border-white/15 transition"
+            <Link
+              to="/search"
+              className="px-3.5 py-1 bg-white/15 hover:bg-white/25 rounded-full border border-white/25 font-semibold transition"
             >
-              Indiranagar (BLR)
-            </button>
-            <button
-              onClick={() => handleLocalityClick('Bangalore', 'Koramangala')}
-              className="px-3 py-1 bg-white/10 hover:bg-white/20 rounded-full border border-white/15 transition"
-            >
-              Koramangala (BLR)
-            </button>
-            <button
-              onClick={() => handleLocalityClick('Mumbai', 'Bandra West')}
-              className="px-3 py-1 bg-white/10 hover:bg-white/20 rounded-full border border-white/15 transition"
-            >
-              Bandra West (MUM)
-            </button>
-            <button
-              onClick={() => handleLocalityClick('Mumbai', 'Powai')}
-              className="px-3 py-1 bg-white/10 hover:bg-white/20 rounded-full border border-white/15 transition"
-            >
-              Powai (MUM)
-            </button>
-            <button
-              onClick={() => handleLocalityClick('Delhi', 'Greater Kailash')}
-              className="px-3 py-1 bg-white/10 hover:bg-white/20 rounded-full border border-white/15 transition"
-            >
-              Greater Kailash (DEL)
-            </button>
+              Explore All India
+            </Link>
+            {states.slice(0, 5).map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => navigate(`/search?stateId=${st.id}&state=${encodeURIComponent(st.name)}`)}
+                className="px-3 py-1 bg-white/10 hover:bg-white/20 rounded-full border border-white/15 transition"
+              >
+                {st.name}
+              </button>
+            ))}
+            {statesError && (
+              <button
+                type="button"
+                onClick={loadStates}
+                className="px-3 py-1 bg-rose-500/20 hover:bg-rose-500/30 border border-rose-300/40 rounded-full text-rose-200 transition"
+              >
+                Location load failed — Retry
+              </button>
+            )}
           </div>
         </div>
       </section>
@@ -305,6 +308,31 @@ export const HomePage: React.FC = () => {
         {loading ? (
           <div className="py-20 flex justify-center">
             <LoadingSpinner size="lg" />
+          </div>
+        ) : propertiesError ? (
+          <div className="bg-rose-50 border border-rose-200 p-8 rounded-3xl text-center space-y-3">
+            <h3 className="text-base font-bold text-rose-900">Unable to Load Featured Properties</h3>
+            <p className="text-xs text-rose-700 max-w-md mx-auto">{propertiesError}</p>
+            <button
+              type="button"
+              onClick={loadFeatured}
+              className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl"
+            >
+              Retry
+            </button>
+          </div>
+        ) : featured.length === 0 ? (
+          <div className="bg-white border border-gray-200 p-10 rounded-3xl text-center space-y-3">
+            <h3 className="text-base font-bold text-slate-800">No Active Rental Listings Yet</h3>
+            <p className="text-xs text-slate-500 max-w-md mx-auto">
+              Be the first owner to publish a rental property or check back shortly.
+            </p>
+            <Link
+              to="/dashboard/owner/create-listing"
+              className="inline-block px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl"
+            >
+              Post Free Property
+            </Link>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">

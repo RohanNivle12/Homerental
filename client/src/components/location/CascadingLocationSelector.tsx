@@ -43,6 +43,7 @@ export interface CascadingLocationSelectorProps {
   showLocalityInput?: boolean;
   showPincodeInput?: boolean;
   allowManualFallback?: boolean;
+  defaultAllIndia?: boolean;
   className?: string;
 }
 
@@ -299,6 +300,7 @@ export const CascadingLocationSelector: React.FC<CascadingLocationSelectorProps>
   showLocalityInput = true,
   showPincodeInput = true,
   allowManualFallback = false,
+  defaultAllIndia = false,
   className = '',
 }) => {
   const hasAnyManual = Boolean(
@@ -531,7 +533,7 @@ export const CascadingLocationSelector: React.FC<CascadingLocationSelectorProps>
         {/* 1. State / Union Territory */}
         <SearchableSelect
           label="State / Union Territory"
-          placeholder="Select State / UT"
+          placeholder={defaultAllIndia ? 'All India' : 'Select State / UT'}
           loading={loadingStates}
           error={statesError}
           onRetry={loadStates}

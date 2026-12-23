@@ -1130,89 +1130,132 @@ const PINCODES_SEED = [
 export async function seedLocations() {
   console.log('Seeding India-Wide Administrative Location Hierarchy (LGD)...');
 
-  let stateCount = 0;
-  let districtCount = 0;
-  let subdistrictCount = 0;
+  // 1. Batch upsert/create States & UTs
+  await prisma.state.createMany({
+    data: INDIA_LOCATIONS.map((s) => ({
+      code: s.code,
+      name: s.name,
+      type: s.type,
+      isActive: true,
+    })),
+    skipDuplicates: true,
+  });
+
+  const allStates = await prisma.state.findMany({ select: { id: true, code: true, name: true } });
+  const stateByCode = new Map(allStates.map((s) => [s.code.toUpperCase(), s]));
+  const stateCount = INDIA_LOCATIONS.length;
+
+  // 2. Batch create Districts
+  const districtRows: Array<{ stateId: string; name: string; headquarters: string | null }> = [];
+  for (const s of INDIA_LOCATIONS) {
+    const st = stateByCode.get(s.code.toUpperCase());
+    if (!st) continue;
+    for (const d of s.districts) {
+      districtRows.push({
+        stateId: st.id,
+        name: d.name,
+        headquarters: d.headquarters || null,
+      });
+    }
+  }
+  if (districtRows.length > 0) {
+    await prisma.district.createMany({
+      data: districtRows,
+      skipDuplicates: true,
+    });
+  }
+
+  const allDistricts = await prisma.district.findMany({
+    select: { id: true, stateId: true, name: true },
+  });
+  const districtKeyMap = new Map(
+    allDistricts.map((d) => [`${d.stateId}|${d.name.toLowerCase()}`, d])
+  );
+  const districtCount = districtRows.length;
+
+  // 3. Batch create Subdistricts (Talukas/Tehsils)
+  const subdistrictRows: Array<{ districtId: string; name: string }> = [];
+  for (const s of INDIA_LOCATIONS) {
+    const st = stateByCode.get(s.code.toUpperCase());
+    if (!st) continue;
+    for (const d of s.districts) {
+      const dist = districtKeyMap.get(`${st.id}|${d.name.toLowerCase()}`);
+      if (!dist || !d.subdistricts) continue;
+      for (const sub of d.subdistricts) {
+        subdistrictRows.push({
+          districtId: dist.id,
+          name: sub.name,
+        });
+      }
+    }
+  }
+  if (subdistrictRows.length > 0) {
+    await prisma.subdistrict.createMany({
+      data: subdistrictRows,
+      skipDuplicates: true,
+    });
+  }
+
+  const allSubdistricts = await prisma.subdistrict.findMany({
+    select: { id: true, districtId: true, name: true },
+  });
+  const subdistrictKeyMap = new Map(
+    allSubdistricts.map((sd) => [`${sd.districtId}|${sd.name.toLowerCase()}`, sd])
+  );
+  const subdistrictCount = subdistrictRows.length;
+
+  // 4. Batch create Villages/Cities (checking existing keys to avoid duplicates)
+  const existingVillages = await prisma.village.findMany({
+    select: { subdistrictId: true, name: true },
+  });
+  const existingVillageSet = new Set(
+    existingVillages.map((v) => `${v.subdistrictId}|${v.name.toLowerCase()}`)
+  );
+
+  const villagesToCreate: Array<{ subdistrictId: string; name: string; isUrban: boolean }> = [];
   let villageCount = 0;
 
   for (const s of INDIA_LOCATIONS) {
-    const stateRecord = await prisma.state.upsert({
-      where: { code: s.code },
-      update: { name: s.name, type: s.type },
-      create: { code: s.code, name: s.name, type: s.type },
-    });
-    stateCount++;
-
+    const st = stateByCode.get(s.code.toUpperCase());
+    if (!st) continue;
     for (const d of s.districts) {
-      const districtRecord = await prisma.district.upsert({
-        where: {
-          stateId_name: {
-            stateId: stateRecord.id,
-            name: d.name,
-          },
-        },
-        update: { headquarters: d.headquarters || null },
-        create: {
-          stateId: stateRecord.id,
-          name: d.name,
-          headquarters: d.headquarters || null,
-        },
-      });
-      districtCount++;
-
-      if (d.subdistricts) {
-        for (const sub of d.subdistricts) {
-          const subdistrictRecord = await prisma.subdistrict.upsert({
-            where: {
-              districtId_name: {
-                districtId: districtRecord.id,
-                name: sub.name,
-              },
-            },
-            update: {},
-            create: {
-              districtId: districtRecord.id,
-              name: sub.name,
-            },
-          });
-          subdistrictCount++;
-
-          if (sub.villages) {
-            for (const v of sub.villages) {
-              const existingVillage = await prisma.village.findFirst({
-                where: {
-                  subdistrictId: subdistrictRecord.id,
-                  name: v.name,
-                },
-              });
-
-              if (!existingVillage) {
-                await prisma.village.create({
-                  data: {
-                    subdistrictId: subdistrictRecord.id,
-                    name: v.name,
-                    isUrban: v.isUrban ?? false,
-                  },
-                });
-              }
-              villageCount++;
-            }
+      const dist = districtKeyMap.get(`${st.id}|${d.name.toLowerCase()}`);
+      if (!dist || !d.subdistricts) continue;
+      for (const sub of d.subdistricts) {
+        const sd = subdistrictKeyMap.get(`${dist.id}|${sub.name.toLowerCase()}`);
+        if (!sd || !sub.villages) continue;
+        for (const v of sub.villages) {
+          villageCount++;
+          const key = `${sd.id}|${v.name.toLowerCase()}`;
+          if (!existingVillageSet.has(key)) {
+            existingVillageSet.add(key);
+            villagesToCreate.push({
+              subdistrictId: sd.id,
+              name: v.name,
+              isUrban: v.isUrban ?? false,
+            });
           }
         }
       }
     }
   }
-
-  // Seed representative PIN codes
-  for (const pin of PINCODES_SEED) {
-    const existing = await prisma.pincodeDirectory.findFirst({
-      where: { pincode: pin.pincode, officeName: pin.officeName },
+  if (villagesToCreate.length > 0) {
+    await prisma.village.createMany({
+      data: villagesToCreate,
+      skipDuplicates: true,
     });
-    if (!existing) {
-      await prisma.pincodeDirectory.create({
-        data: pin,
-      });
-    }
+  }
+
+  // 5. Batch seed representative PIN codes
+  const existingPins = await prisma.pincodeDirectory.findMany({
+    select: { pincode: true, officeName: true },
+  });
+  const pinSet = new Set(existingPins.map((p) => `${p.pincode}|${p.officeName.toLowerCase()}`));
+  const missingPins = PINCODES_SEED.filter(
+    (p) => !pinSet.has(`${p.pincode}|${p.officeName.toLowerCase()}`)
+  );
+  if (missingPins.length > 0) {
+    await prisma.pincodeDirectory.createMany({ data: missingPins });
   }
 
   console.log(`Location Hierarchy Seeded:

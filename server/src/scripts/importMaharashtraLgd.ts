@@ -77,7 +77,9 @@ export interface ImportSummary {
 }
 
 export async function runMaharashtraLgdImport(): Promise<ImportSummary> {
-  const dataPath = path.resolve(__dirname, '../data/maharashtraLgdData.json');
+  const distDataPath = path.resolve(__dirname, '../data/maharashtraLgdData.json');
+  const srcFallbackPath = path.resolve(__dirname, '../../src/data/maharashtraLgdData.json');
+  const dataPath = fs.existsSync(distDataPath) ? distDataPath : srcFallbackPath;
   const raw = fs.readFileSync(dataPath, 'utf8');
   const dataset: MaharashtraDataset = JSON.parse(raw);
 
@@ -342,7 +344,7 @@ export async function runMaharashtraLgdImport(): Promise<ImportSummary> {
           }
         }
       },
-      { timeout: 30000 }
+      { timeout: 60000 }
     );
   }
 

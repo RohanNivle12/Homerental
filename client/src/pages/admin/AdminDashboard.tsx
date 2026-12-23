@@ -67,6 +67,22 @@ export const AdminDashboard: React.FC = () => {
   const [fbSaving, setFbSaving] = useState(false);
   const [fbBanner, setFbBanner] = useState<string | null>(null);
 
+  // Admin All-India Location Directory Management State
+  const [locSubTab, setLocSubTab] = useState<'queue' | 'directory'>('queue');
+  const [dirStates, setDirStates] = useState<any[]>([]);
+  const [dirDistricts, setDirDistricts] = useState<any[]>([]);
+  const [dirSubdistricts, setDirSubdistricts] = useState<any[]>([]);
+  const [dirVillages, setDirVillages] = useState<any[]>([]);
+  const [dirStateId, setDirStateId] = useState('');
+  const [dirDistrictId, setDirDistrictId] = useState('');
+  const [dirSubdistrictId, setDirSubdistrictId] = useState('');
+  const [newLocLevel, setNewLocLevel] = useState<'STATE' | 'DISTRICT' | 'TALUKA' | 'VILLAGE'>('DISTRICT');
+  const [newLocName, setNewLocName] = useState('');
+  const [newLocCode, setNewLocCode] = useState('');
+  const [newLocIsUrban, setNewLocIsUrban] = useState(false);
+  const [dirSaving, setDirSaving] = useState(false);
+
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   // User search
@@ -77,8 +93,29 @@ export const AdminDashboard: React.FC = () => {
     setSearchParams({ tab });
   };
 
+  const loadDirectory = async (
+    sId = dirStateId,
+    dId = dirDistrictId,
+    subId = dirSubdistrictId
+  ) => {
+    try {
+      const dir = await adminApi.getLocationDirectory({
+        stateId: sId || undefined,
+        districtId: dId || undefined,
+        subdistrictId: subId || undefined,
+      });
+      setDirStates(dir.states || []);
+      setDirDistricts(dir.districts || []);
+      setDirSubdistricts(dir.subdistricts || []);
+      setDirVillages(dir.villages || []);
+    } catch (err) {
+      console.error('Failed to load location directory:', err);
+    }
+  };
+
   const loadData = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [oData, pData, uData, rData, vData, aData, lData, revData, fbData] = await Promise.all([
         adminApi.getOverview(),
@@ -107,8 +144,10 @@ export const AdminDashboard: React.FC = () => {
       setUnverifiedLocations(lData.entries || []);
       setAdminReviews(revData.reviews || []);
       setFeedbacks(fbData.feedbacks || []);
-    } catch (err) {
+      await loadDirectory();
+    } catch (err: any) {
       console.error('Failed to load admin dashboard:', err);
+      setLoadError(err?.message || 'Unable to load admin platform data.');
     } finally {
       setLoading(false);
     }
@@ -337,6 +376,19 @@ export const AdminDashboard: React.FC = () => {
           ))}
         </div>
 
+        {loadError && (
+          <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-center justify-between text-xs text-rose-800">
+            <span className="font-semibold">{loadError}</span>
+            <button
+              type="button"
+              onClick={loadData}
+              className="px-3 py-1.5 bg-rose-600 text-white rounded-xl font-bold"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
         {loading ? (
           <div className="py-24 flex justify-center">
             <LoadingSpinner size="lg" />
@@ -377,6 +429,54 @@ export const AdminDashboard: React.FC = () => {
                     <div className="text-[11px] text-slate-400 mt-1">Flagged listings</div>
                   </div>
                 </div>
+
+                {/* Live India-Wide Location Database Counts */}
+                {overview.locationCounts && (
+                  <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                        <MapPin className="w-4 h-4 text-blue-600" />
+                        Live India Location Directory (Dynamic DB Counts)
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTab('locations');
+                          setLocSubTab('directory');
+                        }}
+                        className="text-xs font-bold text-blue-600 hover:underline"
+                      >
+                        Manage All Locations →
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-center">
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                        <div className="text-lg font-black text-slate-900">{overview.locationCounts.states}</div>
+                        <div className="text-[11px] font-semibold text-slate-500">States & UTs</div>
+                      </div>
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                        <div className="text-lg font-black text-slate-900">{overview.locationCounts.districts}</div>
+                        <div className="text-[11px] font-semibold text-slate-500">Districts</div>
+                      </div>
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                        <div className="text-lg font-black text-slate-900">{overview.locationCounts.subdistricts}</div>
+                        <div className="text-[11px] font-semibold text-slate-500">Talukas / Tehsils</div>
+                      </div>
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                        <div className="text-lg font-black text-slate-900">{overview.locationCounts.villages}</div>
+                        <div className="text-[11px] font-semibold text-slate-500">Towns & Villages</div>
+                      </div>
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                        <div className="text-lg font-black text-slate-900">{overview.locationCounts.localities}</div>
+                        <div className="text-[11px] font-semibold text-slate-500">Localities</div>
+                      </div>
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                        <div className="text-lg font-black text-slate-900">{overview.locationCounts.pincodes}</div>
+                        <div className="text-[11px] font-semibold text-slate-500">PIN Codes</div>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -746,9 +846,298 @@ export const AdminDashboard: React.FC = () => {
               </div>
             )}
 
-            {/* 6. Manual Location Verification Tab */}
+            {/* 6. Manual Location Verification & Directory Management Tab */}
             {activeTab === 'locations' && (
               <div className="space-y-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setLocSubTab('queue')}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold transition ${
+                      locSubTab === 'queue'
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-white border border-gray-200 text-slate-700 hover:bg-gray-50'
+                    }`}
+                  >
+                    Unverified Submissions ({overview?.unverifiedLocations || 0})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLocSubTab('directory');
+                      loadDirectory();
+                    }}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold transition ${
+                      locSubTab === 'directory'
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-white border border-gray-200 text-slate-700 hover:bg-gray-50'
+                    }`}
+                  >
+                    All-India Location Directory ({overview?.locationCounts?.states || dirStates.length} States/UTs)
+                  </button>
+                </div>
+
+                {locSubTab === 'directory' ? (
+                  <div className="space-y-4">
+                    {/* Add New Official Location Form */}
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (!newLocName.trim()) return;
+                        setDirSaving(true);
+                        setLocBanner(null);
+                        try {
+                          const res = await adminApi.createLocation({
+                            level: newLocLevel,
+                            name: newLocName.trim(),
+                            code: newLocCode.trim() || undefined,
+                            stateId: dirStateId || undefined,
+                            districtId: dirDistrictId || undefined,
+                            subdistrictId: dirSubdistrictId || undefined,
+                            isUrban: newLocIsUrban,
+                          });
+                          setLocBanner({ type: 'success', text: res.location?.name ? `Added "${res.location.name}" successfully.` : 'Location added.' });
+                          setNewLocName('');
+                          setNewLocCode('');
+                          await loadData();
+                        } catch (err: any) {
+                          setLocBanner({ type: 'error', text: err?.message || 'Failed to add location.' });
+                        } finally {
+                          setDirSaving(false);
+                        }
+                      }}
+                      className="bg-white p-5 rounded-2xl border border-gray-200 space-y-3"
+                    >
+                      <h4 className="font-bold text-slate-900 text-sm">Add Location to All-India Directory</h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs">
+                        <select
+                          value={newLocLevel}
+                          onChange={(e) => setNewLocLevel(e.target.value as any)}
+                          className="px-3 py-2 rounded-xl border border-gray-200 bg-white font-semibold"
+                        >
+                          <option value="STATE">State / UT</option>
+                          <option value="DISTRICT">District (under selected State)</option>
+                          <option value="TALUKA">Taluka / Subdistrict (under District)</option>
+                          <option value="VILLAGE">Town / Village (under Taluka)</option>
+                        </select>
+                        <input
+                          type="text"
+                          value={newLocName}
+                          onChange={(e) => setNewLocName(e.target.value)}
+                          placeholder="Location Name *"
+                          className="px-3 py-2 rounded-xl border border-gray-200"
+                          required
+                        />
+                        {newLocLevel === 'STATE' && (
+                          <input
+                            type="text"
+                            value={newLocCode}
+                            onChange={(e) => setNewLocCode(e.target.value)}
+                            placeholder="State Code (e.g. MH)"
+                            className="px-3 py-2 rounded-xl border border-gray-200 font-mono uppercase"
+                          />
+                        )}
+                        {newLocLevel === 'VILLAGE' && (
+                          <label className="flex items-center gap-2 px-3 py-2 rounded-xl border border-gray-200 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={newLocIsUrban}
+                              onChange={(e) => setNewLocIsUrban(e.target.checked)}
+                            />
+                            <span>Urban Town/City</span>
+                          </label>
+                        )}
+                        <button
+                          type="submit"
+                          disabled={dirSaving}
+                          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold disabled:opacity-50"
+                        >
+                          {dirSaving ? 'Adding...' : 'Add Location'}
+                        </button>
+                      </div>
+                    </form>
+
+                    {locBanner && (
+                      <div
+                        className={`p-3 rounded-xl text-xs font-semibold flex items-center justify-between ${
+                          locBanner.type === 'success'
+                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                            : 'bg-rose-50 text-rose-800 border border-rose-200'
+                        }`}
+                      >
+                        <span>{locBanner.text}</span>
+                        <button type="button" onClick={() => setLocBanner(null)}>
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Dynamic Hierarchy Browser */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                      {/* States */}
+                      <div className="bg-white p-4 rounded-2xl border border-gray-200 space-y-2 max-h-[480px] overflow-y-auto">
+                        <div className="text-xs font-bold uppercase text-slate-500">
+                          States & UTs ({dirStates.length})
+                        </div>
+                        {dirStates.map((st) => (
+                          <div
+                            key={st.id}
+                            className={`p-2 rounded-xl border text-xs flex items-center justify-between gap-2 cursor-pointer ${
+                              dirStateId === st.id ? 'border-blue-500 bg-blue-50' : 'border-gray-100 hover:bg-slate-50'
+                            }`}
+                            onClick={() => {
+                              setDirStateId(st.id);
+                              setDirDistrictId('');
+                              setDirSubdistrictId('');
+                              loadDirectory(st.id, '', '');
+                            }}
+                          >
+                            <div className="truncate">
+                              <span className="font-bold text-slate-900">{st.name}</span>
+                              <span className="text-[10px] text-slate-400 ml-1">({st._count?.districts || 0})</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={async (e) => {
+                                e.stopPropagation();
+                                await adminApi.toggleLocationStatus('STATE', st.id);
+                                await loadDirectory();
+                              }}
+                              className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                st.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-600'
+                              }`}
+                            >
+                              {st.isActive ? 'Active' : 'Off'}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Districts */}
+                      <div className="bg-white p-4 rounded-2xl border border-gray-200 space-y-2 max-h-[480px] overflow-y-auto">
+                        <div className="text-xs font-bold uppercase text-slate-500">
+                          Districts ({dirDistricts.length})
+                        </div>
+                        {!dirStateId ? (
+                          <p className="text-xs text-slate-400">Select a State / UT</p>
+                        ) : dirDistricts.length === 0 ? (
+                          <p className="text-xs text-slate-400">No districts found</p>
+                        ) : (
+                          dirDistricts.map((d) => (
+                            <div
+                              key={d.id}
+                              className={`p-2 rounded-xl border text-xs flex items-center justify-between gap-2 cursor-pointer ${
+                                dirDistrictId === d.id ? 'border-blue-500 bg-blue-50' : 'border-gray-100 hover:bg-slate-50'
+                              }`}
+                              onClick={() => {
+                                setDirDistrictId(d.id);
+                                setDirSubdistrictId('');
+                                loadDirectory(dirStateId, d.id, '');
+                              }}
+                            >
+                              <div className="truncate">
+                                <span className="font-bold text-slate-900">{d.name}</span>
+                                <span className="text-[10px] text-slate-400 ml-1">({d._count?.subdistricts || 0})</span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={async (e) => {
+                                  e.stopPropagation();
+                                  await adminApi.toggleLocationStatus('DISTRICT', d.id);
+                                  await loadDirectory();
+                                }}
+                                className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                  d.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-600'
+                                }`}
+                              >
+                                {d.isActive ? 'Active' : 'Off'}
+                              </button>
+                            </div>
+                          ))
+                        )}
+                      </div>
+
+                      {/* Talukas */}
+                      <div className="bg-white p-4 rounded-2xl border border-gray-200 space-y-2 max-h-[480px] overflow-y-auto">
+                        <div className="text-xs font-bold uppercase text-slate-500">
+                          Talukas / Subdistricts ({dirSubdistricts.length})
+                        </div>
+                        {!dirDistrictId ? (
+                          <p className="text-xs text-slate-400">Select a District</p>
+                        ) : dirSubdistricts.length === 0 ? (
+                          <p className="text-xs text-slate-400">No talukas in directory</p>
+                        ) : (
+                          dirSubdistricts.map((sub) => (
+                            <div
+                              key={sub.id}
+                              className={`p-2 rounded-xl border text-xs flex items-center justify-between gap-2 cursor-pointer ${
+                                dirSubdistrictId === sub.id ? 'border-blue-500 bg-blue-50' : 'border-gray-100 hover:bg-slate-50'
+                              }`}
+                              onClick={() => {
+                                setDirSubdistrictId(sub.id);
+                                loadDirectory(dirStateId, dirDistrictId, sub.id);
+                              }}
+                            >
+                              <div className="truncate">
+                                <span className="font-bold text-slate-900">{sub.name}</span>
+                                <span className="text-[10px] text-slate-400 ml-1">({sub._count?.villages || 0})</span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={async (e) => {
+                                  e.stopPropagation();
+                                  await adminApi.toggleLocationStatus('SUBDISTRICT', sub.id);
+                                  await loadDirectory();
+                                }}
+                                className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                  sub.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-600'
+                                }`}
+                              >
+                                {sub.isActive ? 'Active' : 'Off'}
+                              </button>
+                            </div>
+                          ))
+                        )}
+                      </div>
+
+                      {/* Towns & Villages */}
+                      <div className="bg-white p-4 rounded-2xl border border-gray-200 space-y-2 max-h-[480px] overflow-y-auto">
+                        <div className="text-xs font-bold uppercase text-slate-500">
+                          Towns & Villages ({dirVillages.length})
+                        </div>
+                        {!dirSubdistrictId ? (
+                          <p className="text-xs text-slate-400">Select a Taluka</p>
+                        ) : dirVillages.length === 0 ? (
+                          <p className="text-xs text-slate-400">No settlements listed yet</p>
+                        ) : (
+                          dirVillages.map((v) => (
+                            <div
+                              key={v.id}
+                              className="p-2 rounded-xl border border-gray-100 text-xs flex items-center justify-between gap-2"
+                            >
+                              <span className="truncate font-medium text-slate-800">
+                                {v.name} {v.isUrban ? '(Town)' : ''}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await adminApi.toggleLocationStatus('VILLAGE', v.id);
+                                  await loadDirectory();
+                                }}
+                                className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                  v.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-600'
+                                }`}
+                              >
+                                {v.isActive ? 'Active' : 'Off'}
+                              </button>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-gray-200">
                   <div>
                     <h3 className="font-bold text-slate-900 text-sm">
@@ -964,6 +1353,8 @@ export const AdminDashboard: React.FC = () => {
                         </div>
                       );
                     })}
+                  </div>
+                )}
                   </div>
                 )}
               </div>

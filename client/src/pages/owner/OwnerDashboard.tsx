@@ -24,7 +24,7 @@ import {
   Star,
   Flag,
 } from 'lucide-react';
-import { propertyApi, visitApi, inquiryApi, commonApi, reviewApi } from '../../services/api';
+import { propertyApi, visitApi, inquiryApi, commonApi, reviewApi, resolveImageUrl } from '../../services/api';
 import { Property, VisitRequest, Inquiry, PropertyReview } from '../../types';
 import { StarRating } from '../../components/reviews/StarRating';
 import { BrandLogo } from '../../components/common/BrandLogo';
@@ -67,6 +67,7 @@ export const OwnerDashboard: React.FC = () => {
   const [reviewReportReason, setReviewReportReason] = useState('Inaccurate or fake review');
   const [reviewReportDetails, setReviewReportDetails] = useState('');
   const [reviewBanner, setReviewBanner] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const setTab = (tabName: string) => {
     setSearchParams({ tab: tabName });
@@ -74,6 +75,7 @@ export const OwnerDashboard: React.FC = () => {
 
   const loadData = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [pData, vData, iData, rData] = await Promise.all([
         propertyApi.getOwnerProperties(),
@@ -86,8 +88,9 @@ export const OwnerDashboard: React.FC = () => {
       setInquiries(iData.inquiries || []);
       setOwnerReviews(rData.reviews || []);
       setReviewSummaries(rData.propertySummaries || []);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to load owner data:', err);
+      setLoadError(err?.message || 'Unable to load owner dashboard data from server.');
     } finally {
       setLoading(false);
     }
@@ -327,6 +330,18 @@ export const OwnerDashboard: React.FC = () => {
         </div>
 
         {/* Tab Content */}
+        {loadError && (
+          <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-center justify-between text-xs text-rose-800">
+            <span className="font-semibold">{loadError}</span>
+            <button
+              type="button"
+              onClick={loadData}
+              className="px-3 py-1.5 bg-rose-600 text-white rounded-xl font-bold"
+            >
+              Retry
+            </button>
+          </div>
+        )}
         {loading ? (
           <div className="py-20 flex justify-center">
             <LoadingSpinner size="lg" />
@@ -371,10 +386,7 @@ export const OwnerDashboard: React.FC = () => {
                               <td className="p-4">
                                 <div className="flex items-center gap-3">
                                   <img
-                                    src={
-                                      prop.images?.[0]?.url ||
-                                      'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=100'
-                                    }
+                                    src={resolveImageUrl(prop.images?.[0]?.url)}
                                     alt=""
                                     className="w-12 h-10 rounded-lg object-cover shrink-0"
                                   />

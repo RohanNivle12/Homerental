@@ -1146,16 +1146,28 @@ export const updateProperty = async (
         const finalRent = updateFields.monthlyRent !== undefined ? Number(updateFields.monthlyRent) : Number(property.monthlyRent);
         const finalArea = updateFields.area !== undefined ? Number(updateFields.area) : property.area;
 
-        if (!finalTitle || finalTitle.trim().length < 5) {
-          res.status(400).json({ success: false, message: 'Title must be at least 5 characters to publish.' });
+        if (!finalTitle || finalTitle.trim().length === 0 || finalTitle.trim() === 'Untitled Draft') {
+          res.status(400).json({ success: false, message: 'Property title is required to publish.' });
           return;
         }
-        if (!finalDesc || finalDesc.trim().length < 20) {
-          res.status(400).json({ success: false, message: 'Description must be at least 20 characters to publish.' });
+        if (finalTitle.trim().length > 150) {
+          res.status(400).json({ success: false, message: 'Property title cannot exceed 150 characters.' });
           return;
         }
-        if (!finalAddress || finalAddress.trim().length < 5) {
-          res.status(400).json({ success: false, message: 'Address must be at least 5 characters to publish.' });
+        if (!finalDesc || finalDesc.trim().length === 0 || finalDesc.trim() === 'Draft property listing') {
+          res.status(400).json({ success: false, message: 'Property description is required to publish.' });
+          return;
+        }
+        if (finalDesc.trim().length > 5000) {
+          res.status(400).json({ success: false, message: 'Property description cannot exceed 5000 characters.' });
+          return;
+        }
+        if (!finalAddress || finalAddress.trim().length === 0 || finalAddress.trim() === 'Draft address pending') {
+          res.status(400).json({ success: false, message: 'Property address is required to publish.' });
+          return;
+        }
+        if (finalAddress.trim().length > 500) {
+          res.status(400).json({ success: false, message: 'Property address cannot exceed 500 characters.' });
           return;
         }
         if (!finalRent || finalRent <= 0) {

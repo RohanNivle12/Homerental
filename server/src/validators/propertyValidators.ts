@@ -15,10 +15,14 @@ const optionalManualName = z
 
 export const createPropertySchema = z
   .object({
-    title: z.string().min(5, 'Title must be at least 5 characters').max(150),
-    description: z.string().min(20, 'Description must be at least 20 characters'),
+    title: z.string().trim().min(1, 'Property title is required').max(150, 'Title cannot exceed 150 characters'),
+    description: z
+      .string()
+      .trim()
+      .min(1, 'Property description is required')
+      .max(5000, 'Description cannot exceed 5000 characters'),
     propertyType: z.enum(['APARTMENT', 'INDEPENDENT_HOUSE', 'VILLA', 'STUDIO', 'PENTHOUSE', 'PG']),
-    address: z.string().min(5, 'Address is required'),
+    address: z.string().trim().min(1, 'Property address is required').max(500, 'Address cannot exceed 500 characters'),
     locality: z.string().optional().default(''),
     city: z.string().optional().default(''),
     state: z.string().optional().default(''),
@@ -67,11 +71,11 @@ export const createPropertySchema = z
     pgRules: z.string().optional().nullable(),
   })
   .superRefine((val, ctx) => {
-    if (!val.stateId && (!val.state || val.state.trim().length < 2)) {
+    if (!val.stateId && (!val.state || val.state.trim().length < 1)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['state'], message: 'State is required' });
     }
     const hasCity =
-      (val.city && val.city.trim().length >= 2) ||
+      (val.city && val.city.trim().length >= 1) ||
       Boolean(val.districtId || val.villageId || val.manualVillageName || val.manualTownName || val.manualDistrictName);
     if (!hasCity) {
       ctx.addIssue({
@@ -81,7 +85,7 @@ export const createPropertySchema = z
       });
     }
     const hasLocality =
-      (val.locality && val.locality.trim().length >= 2) ||
+      (val.locality && val.locality.trim().length >= 1) ||
       Boolean(val.localityId || val.manualLocalityName || val.manualVillageName || val.manualTownName);
     if (!hasLocality) {
       ctx.addIssue({

@@ -23,6 +23,12 @@ export const getAdminOverview = async (
       unverifiedLocations,
       flaggedReviewsCount,
       pendingFeedbackCount,
+      statesCount,
+      districtsCount,
+      subdistrictsCount,
+      villagesCount,
+      localitiesCount,
+      pincodesCount,
       recentAuditLogs,
     ] = await Promise.all([
       prisma.user.count(),
@@ -35,6 +41,12 @@ export const getAdminOverview = async (
       prisma.unverifiedLocationEntry.count({ where: { status: 'UNVERIFIED' } }),
       prisma.propertyReview.count({ where: { moderationStatus: 'FLAGGED' } }),
       prisma.userFeedback.count({ where: { status: { in: ['NEW', 'UNDER_REVIEW', 'IN_PROGRESS'] } } }),
+      prisma.state.count({ where: { isActive: true } }),
+      prisma.district.count({ where: { isActive: true } }),
+      prisma.subdistrict.count({ where: { isActive: true } }),
+      prisma.village.count({ where: { isActive: true } }),
+      prisma.locality.count({ where: { isActive: true } }),
+      prisma.pincodeDirectory.count(),
       prisma.auditLog.findMany({
         take: 10,
         orderBy: { createdAt: 'desc' },
@@ -59,6 +71,14 @@ export const getAdminOverview = async (
         unverifiedLocations,
         flaggedReviewsCount,
         pendingFeedbackCount,
+        locationCounts: {
+          states: statesCount,
+          districts: districtsCount,
+          subdistricts: subdistrictsCount,
+          villages: villagesCount,
+          localities: localitiesCount,
+          pincodes: pincodesCount,
+        },
         recentAuditLogs,
       },
     });
@@ -1301,6 +1321,265 @@ export const updateAdminFeedback = async (
       success: true,
       message: 'Feedback updated successfully.',
       data: { feedback: updated },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getAdminLocationDirectory = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const stateId = req.query.stateId ? String(req.query.stateId).trim() : undefined;
+    const districtId = req.query.districtId ? String(req.query.districtId).trim() : undefined;
+    const subdistrictId = req.query.subdistrictId ? String(req.query.subdistrictId).trim() : undefined;
+
+    const [states, districts, subdistricts, villages] = await Promise.all([
+      prisma.state.findMany({
+        orderBy: { name: 'asc' },
+        include: {
+          _count: { select: { districts: true, properties: true } },
+        },
+      }),
+      stateId
+        ? prisma.district.findMany({
+            where: { stateId },
+            orderBy: { name: 'asc' },
+            include: { _count: { select: { subdistricts: true, properties: true } } },
+          })
+        : Promise.resolve([]),
+      districtId
+        ? prisma.subdistrict.findMany({
+            where: { districtId },
+            orderBy: { name: 'asc' },
+            include: { _count: { select: { villages: true, properties: true } } },
+          })
+        : Promise.resolve([]),
+      subdistrictId
+        ? prisma.village.findMany({
+            where: { subdistrictId },
+            orderBy: { name: 'asc' },
+            include: { _count: { select: { properties: true } } },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    res.status(200).json({
+      success: true,
+      data: {
+        states,
+        districts,
+        subdistricts,
+        villages,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const createAdminLocation = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { level, name, code, type, stateId, districtId, subdistrictId, isUrban, pincode, lgdCode } =
+      req.body as {
+        level: 'STATE' | 'DISTRICT' | 'TALUKA' | 'VILLAGE' | 'LOCALITY';
+        name: string;
+        code?: string;
+        type?: 'STATE' | 'UT';
+        stateId?: string;
+        districtId?: string;
+        subdistrictId?: string;
+        isUrban?: boolean;
+        pincode?: string;
+        lgdCode?: string;
+      };
+
+    const trimmedName = name?.trim();
+    if (!trimmedName) {
+      res.status(400).json({ success: false, message: 'Location name is required.' });
+      return;
+    }
+
+    let created: any;
+
+    if (level === 'STATE') {
+      const stateCode = (code || trimmedName.slice(0, 2)).trim().toUpperCase();
+      const existing = await prisma.state.findFirst({
+        where: { OR: [{ name: trimmedName }, { code: stateCode }] },
+      });
+      if (existing) {
+        res.status(409).json({ success: false, message: `State "${trimmedName}" (${stateCode}) already exists.` });
+        return;
+      }
+      created = await prisma.state.create({
+        data: {
+          name: trimmedName,
+          code: stateCode,
+          type: type === 'UT' ? 'UT' : 'STATE',
+          lgdCode: lgdCode?.trim() || null,
+          isActive: true,
+        },
+      });
+    } else if (level === 'DISTRICT') {
+      if (!stateId) {
+        res.status(400).json({ success: false, message: 'Parent State is required for District.' });
+        return;
+      }
+      const existing = await prisma.district.findFirst({
+        where: { stateId, name: trimmedName },
+      });
+      if (existing) {
+        res.status(409).json({ success: false, message: `District "${trimmedName}" already exists in this state.` });
+        return;
+      }
+      created = await prisma.district.create({
+        data: {
+          stateId,
+          name: trimmedName,
+          lgdCode: lgdCode?.trim() || null,
+          isActive: true,
+        },
+      });
+    } else if (level === 'TALUKA') {
+      if (!districtId) {
+        res.status(400).json({ success: false, message: 'Parent District is required for Taluka/Subdistrict.' });
+        return;
+      }
+      const existing = await prisma.subdistrict.findFirst({
+        where: { districtId, name: trimmedName },
+      });
+      if (existing) {
+        res.status(409).json({ success: false, message: `Taluka "${trimmedName}" already exists in this district.` });
+        return;
+      }
+      created = await prisma.subdistrict.create({
+        data: {
+          districtId,
+          name: trimmedName,
+          lgdCode: lgdCode?.trim() || null,
+          isActive: true,
+        },
+      });
+    } else if (level === 'VILLAGE') {
+      if (!subdistrictId) {
+        res.status(400).json({ success: false, message: 'Parent Taluka/Subdistrict is required for Town/Village.' });
+        return;
+      }
+      const existing = await prisma.village.findFirst({
+        where: { subdistrictId, name: trimmedName },
+      });
+      if (existing) {
+        res.status(409).json({ success: false, message: `Town/Village "${trimmedName}" already exists in this taluka.` });
+        return;
+      }
+      created = await prisma.village.create({
+        data: {
+          subdistrictId,
+          name: trimmedName,
+          isUrban: Boolean(isUrban),
+          lgdCode: lgdCode?.trim() || null,
+          isActive: true,
+        },
+      });
+    } else if (level === 'LOCALITY') {
+      if (!districtId) {
+        res.status(400).json({ success: false, message: 'Parent District is required for Locality.' });
+        return;
+      }
+      const existing = await prisma.locality.findFirst({
+        where: { districtId, name: trimmedName },
+      });
+      if (existing) {
+        res.status(409).json({ success: false, message: `Locality "${trimmedName}" already exists in this district.` });
+        return;
+      }
+      created = await prisma.locality.create({
+        data: {
+          districtId,
+          subdistrictId: subdistrictId || null,
+          name: trimmedName,
+          pincode: pincode?.trim() || null,
+          isVerified: true,
+          isActive: true,
+        },
+      });
+    } else {
+      res.status(400).json({ success: false, message: 'Invalid location level.' });
+      return;
+    }
+
+    await createAuditLog({
+      req,
+      action: 'ADMIN_LOCATION_CREATED',
+      entityType: level,
+      entityId: created.id,
+      details: { level, name: trimmedName, stateId, districtId, subdistrictId },
+    });
+
+    res.status(201).json({
+      success: true,
+      message: `${level} "${trimmedName}" added to location directory.`,
+      data: { location: created },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const toggleAdminLocationStatus = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const level = req.params.level.toUpperCase();
+    const { id } = req.params;
+
+    let updated: any;
+    if (level === 'STATE') {
+      const curr = await prisma.state.findUnique({ where: { id } });
+      if (!curr) { res.status(404).json({ success: false, message: 'State not found.' }); return; }
+      updated = await prisma.state.update({ where: { id }, data: { isActive: !curr.isActive } });
+    } else if (level === 'DISTRICT') {
+      const curr = await prisma.district.findUnique({ where: { id } });
+      if (!curr) { res.status(404).json({ success: false, message: 'District not found.' }); return; }
+      updated = await prisma.district.update({ where: { id }, data: { isActive: !curr.isActive } });
+    } else if (level === 'SUBDISTRICT' || level === 'TALUKA') {
+      const curr = await prisma.subdistrict.findUnique({ where: { id } });
+      if (!curr) { res.status(404).json({ success: false, message: 'Subdistrict not found.' }); return; }
+      updated = await prisma.subdistrict.update({ where: { id }, data: { isActive: !curr.isActive } });
+    } else if (level === 'VILLAGE') {
+      const curr = await prisma.village.findUnique({ where: { id } });
+      if (!curr) { res.status(404).json({ success: false, message: 'Village not found.' }); return; }
+      updated = await prisma.village.update({ where: { id }, data: { isActive: !curr.isActive } });
+    } else if (level === 'LOCALITY') {
+      const curr = await prisma.locality.findUnique({ where: { id } });
+      if (!curr) { res.status(404).json({ success: false, message: 'Locality not found.' }); return; }
+      updated = await prisma.locality.update({ where: { id }, data: { isActive: !curr.isActive } });
+    } else {
+      res.status(400).json({ success: false, message: 'Invalid location level.' });
+      return;
+    }
+
+    await createAuditLog({
+      req,
+      action: 'ADMIN_LOCATION_STATUS_TOGGLED',
+      entityType: level,
+      entityId: id,
+      details: { isActive: updated.isActive, name: updated.name },
+    });
+
+    res.status(200).json({
+      success: true,
+      message: `${updated.name} is now ${updated.isActive ? 'active' : 'inactive'}.`,
+      data: { location: updated },
     });
   } catch (error) {
     next(error);

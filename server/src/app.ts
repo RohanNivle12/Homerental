@@ -10,6 +10,9 @@ import { setupSwagger } from './config/swagger';
 
 const app: Express = express();
 
+// Trust reverse proxy headers (Render / Vercel / Nginx) so cookies & rate-limit IPs work reliably
+app.set('trust proxy', 1);
+
 // Security HTTP headers (allow cross-origin images for uploaded files)
 app.use(
   helmet({
@@ -18,11 +21,20 @@ app.use(
 );
 
 // CORS configuration with credentials support
-const allowedOrigins = [
-  process.env.FRONTEND_URL || 'http://localhost:5173',
-  'http://localhost:3000',
-  'http://127.0.0.1:5173',
-];
+const envFrontendOrigins = (process.env.FRONTEND_URL || '')
+  .split(',')
+  .map((o) => o.trim().replace(/\/$/, ''))
+  .filter(Boolean);
+
+const allowedOrigins = Array.from(
+  new Set([
+    ...envFrontendOrigins,
+    'https://homerental-8s7o.vercel.app',
+    'http://localhost:5173',
+    'http://localhost:3000',
+    'http://127.0.0.1:5173',
+  ])
+);
 
 app.use(
   cors({

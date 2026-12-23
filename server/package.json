@@ -4,13 +4,14 @@
   "description": "HomeFinder Backend API Server",
   "main": "dist/server.js",
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node -e \"const fs=require('fs'),p=require('path');fs.mkdirSync('dist/data',{recursive:true});fs.copyFileSync('src/data/maharashtraLgdData.json','dist/data/maharashtraLgdData.json');\"",
     "start": "node dist/server.js",
     "dev": "nodemon --watch src --exec ts-node src/server.ts",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:push": "prisma db push",
     "prisma:seed": "ts-node prisma/seed.ts",
+    "seed:prod": "ts-node src/scripts/seedProduction.ts",
     "import:mh-lgd": "ts-node src/scripts/importMaharashtraLgd.ts",
     "test": "vitest run"
   },

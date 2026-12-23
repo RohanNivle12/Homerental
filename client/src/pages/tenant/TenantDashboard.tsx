@@ -37,6 +37,7 @@ export const TenantDashboard: React.FC = () => {
   const [editReviewComment, setEditReviewComment] = useState('');
   const [editReviewRating, setEditReviewRating] = useState(5);
   const [reviewMsg, setReviewMsg] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Profile Form state
@@ -53,6 +54,7 @@ export const TenantDashboard: React.FC = () => {
 
   const loadData = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [vData, fData, iData, rData] = await Promise.all([
         visitApi.getTenantVisits(),
@@ -64,8 +66,9 @@ export const TenantDashboard: React.FC = () => {
       setFavorites(fData.favorites || []);
       setInquiries(iData.inquiries || []);
       setMyReviews(rData.reviews || []);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to load tenant dashboard data:', err);
+      setLoadError(err?.message || 'Unable to load dashboard data from server.');
     } finally {
       setLoading(false);
     }
@@ -280,6 +283,18 @@ export const TenantDashboard: React.FC = () => {
         </div>
 
         {/* Tab Content */}
+        {loadError && (
+          <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-center justify-between text-xs text-rose-800">
+            <span className="font-semibold">{loadError}</span>
+            <button
+              type="button"
+              onClick={loadData}
+              className="px-3 py-1.5 bg-rose-600 text-white rounded-xl font-bold"
+            >
+              Retry
+            </button>
+          </div>
+        )}
         {loading ? (
           <div className="py-20 flex justify-center">
             <LoadingSpinner size="lg" />

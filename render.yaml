@@ -19,6 +19,10 @@ services:
         generateValue: true
       - key: FRONTEND_URL
         sync: false
+      - key: ADMIN_EMAIL
+        value: admin@homefinder.com
+      - key: ADMIN_INITIAL_PASSWORD
+        sync: false
       - key: CLOUDINARY_CLOUD_NAME
         sync: false
       - key: CLOUDINARY_API_KEY

@@ -313,6 +313,39 @@ export const adminApi = {
       method: 'PATCH',
       body: JSON.stringify(data),
     }),
+  getLocationDirectory: (params: { stateId?: string; districtId?: string; subdistrictId?: string } = {}) => {
+    const q = new URLSearchParams();
+    if (params.stateId) q.append('stateId', params.stateId);
+    if (params.districtId) q.append('districtId', params.districtId);
+    if (params.subdistrictId) q.append('subdistrictId', params.subdistrictId);
+    return request<{ states: any[]; districts: any[]; subdistricts: any[]; villages: any[] }>(
+      `/admin/locations/directory?${q.toString()}`
+    );
+  },
+  createLocation: (data: {
+    level: 'STATE' | 'DISTRICT' | 'TALUKA' | 'VILLAGE' | 'LOCALITY';
+    name: string;
+    code?: string;
+    type?: 'STATE' | 'UT';
+    stateId?: string;
+    districtId?: string;
+    subdistrictId?: string;
+    isUrban?: boolean;
+    pincode?: string;
+    lgdCode?: string;
+  }) => {
+    locationCache.clear();
+    return request<{ location: any }>('/admin/locations', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+  toggleLocationStatus: (level: string, id: string) => {
+    locationCache.clear();
+    return request<{ location: any }>(`/admin/locations/${level}/${id}/toggle`, {
+      method: 'PATCH',
+    });
+  },
 };
 
 // User & Common Service

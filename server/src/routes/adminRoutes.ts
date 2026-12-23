@@ -18,6 +18,9 @@ import {
   getAdminFeedback,
   getAdminFeedbackById,
   updateAdminFeedback,
+  getAdminLocationDirectory,
+  createAdminLocation,
+  toggleAdminLocationStatus,
 } from '../controllers/adminController';
 import { authenticate, requireRole } from '../middleware/authMiddleware';
 
@@ -39,6 +42,9 @@ router.patch('/owner-verifications/:id', updateOwnerVerification);
 router.get('/audit-logs', getAuditLogs);
 router.get('/locations/unverified', getUnverifiedLocations);
 router.patch('/locations/:id/verify', verifyManualLocation);
+router.get('/locations/directory', getAdminLocationDirectory);
+router.post('/locations', createAdminLocation);
+router.patch('/locations/:level/:id/toggle', toggleAdminLocationStatus);
 router.get('/reviews', getAdminReviews);
 router.patch('/reviews/:id/moderate', moderateAdminReview);
 router.get('/feedback', getAdminFeedback);
