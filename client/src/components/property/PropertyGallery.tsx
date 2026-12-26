@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { PropertyImage } from '../../types';
-import { ChevronLeft, ChevronRight, Maximize2 } from 'lucide-react';
-import { resolveImageUrl } from '../../services/api';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { resolveImageUrl, FALLBACK_PROPERTY_IMAGE } from '../../services/api';
 
 interface PropertyGalleryProps {
   images: PropertyImage[];
@@ -10,13 +10,17 @@ interface PropertyGalleryProps {
 
 export const PropertyGallery: React.FC<PropertyGalleryProps> = ({ images, title }) => {
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [failedIndices, setFailedIndices] = useState<Record<number, boolean>>({});
 
   const displayImages =
     images && images.length > 0
       ? images
-      : [{ id: 'default', url: 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=1200', isPrimary: true, order: 0 }];
+      : [{ id: 'default', url: FALLBACK_PROPERTY_IMAGE, isPrimary: true, order: 0 }];
 
   const currentImage = displayImages[selectedIndex] || displayImages[0];
+  const currentSrc = failedIndices[selectedIndex]
+    ? FALLBACK_PROPERTY_IMAGE
+    : resolveImageUrl(currentImage.url);
 
   const handlePrev = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -33,8 +37,9 @@ export const PropertyGallery: React.FC<PropertyGalleryProps> = ({ images, title 
       {/* Main Image Banner */}
       <div className="relative aspect-[16/9] sm:aspect-[21/9] rounded-2xl overflow-hidden bg-slate-900 group">
         <img
-          src={resolveImageUrl(currentImage.url)}
+          src={currentSrc}
           alt={`${title} - image ${selectedIndex + 1}`}
+          onError={() => setFailedIndices((prev) => ({ ...prev, [selectedIndex]: true }))}
           className="w-full h-full object-cover"
         />
 
@@ -75,7 +80,12 @@ export const PropertyGallery: React.FC<PropertyGalleryProps> = ({ images, title 
                   : 'border-transparent opacity-70 hover:opacity-100'
               }`}
             >
-              <img src={resolveImageUrl(img.url)} alt="" className="w-full h-full object-cover" />
+              <img
+                src={failedIndices[idx] ? FALLBACK_PROPERTY_IMAGE : resolveImageUrl(img.url)}
+                onError={() => setFailedIndices((prev) => ({ ...prev, [idx]: true }))}
+                alt=""
+                className="w-full h-full object-cover"
+              />
             </button>
           ))}
         </div>

@@ -7,6 +7,8 @@ import { ensureAdminAccount } from './utils/adminBootstrap';
 import { seedLocations } from './scripts/seedLocations';
 import { runMaharashtraLgdImport } from './scripts/importMaharashtraLgd';
 import { seedAmenitiesIdempotent } from './scripts/seedProduction';
+import { verifySmtpConnection } from './services/emailService';
+import { getStorageDiagnostics } from './config/cloudinary';
 
 const PORT = process.env.PORT || 5000;
 
@@ -34,6 +36,19 @@ async function bootstrap() {
     if (amenityCount === 0) {
       await seedAmenitiesIdempotent();
     }
+
+    const storageDiag = getStorageDiagnostics();
+    console.log(
+      `[Storage] provider=${storageDiag.provider} cloudinaryConfigured=${storageDiag.cloudinaryConfigured} persistentRequired=${storageDiag.persistentRequired}`
+    );
+
+    verifySmtpConnection()
+      .then((smtp) => {
+        console.log(`[SMTP] configured=${smtp.configured} verified=${smtp.verified} message="${smtp.message}"`);
+      })
+      .catch((err) => {
+        console.warn('[SMTP] Startup verification skipped:', err?.message || err);
+      });
 
     app.listen(PORT, () => {
       console.log(`===============================================`);

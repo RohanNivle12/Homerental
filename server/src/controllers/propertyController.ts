@@ -11,8 +11,13 @@ import {
   radiusQuerySchema,
 } from '../validators/propertyValidators';
 import { haversineDistance, getBoundingBox } from '../utils/haversine';
-import { uploadPropertyImage, uploadEnergyBillDocument } from '../config/cloudinary';
+import {
+  uploadPropertyImage,
+  uploadEnergyBillDocument,
+  PersistentStorageError,
+} from '../config/cloudinary';
 import { createAuditLog } from '../utils/auditLogger';
+import { sendPropertyPublishedEmail } from '../services/emailService';
 
 export const getProperties = async (
   req: Request,
@@ -437,7 +442,8 @@ export const getProperties = async (
         },
       },
     });
-  } catch (error) {
+  } catch (error: any) {
+    console.error('[PropertyController:getProperties]', error?.message || error);
     next(error);
   }
 };
@@ -955,6 +961,30 @@ export const createProperty = async (
           linkUrl: `/properties/${property.id}`,
         },
       });
+
+      if (dbStatus === 'AVAILABLE' && req.user.email) {
+        const locationSummary = [
+          property.locality,
+          property.city,
+          property.state,
+          property.postalCode && property.postalCode !== '000000' ? property.postalCode : undefined,
+        ]
+          .filter(Boolean)
+          .join(', ');
+        void sendPropertyPublishedEmail({
+          ownerEmail: req.user.email,
+          ownerName: req.user.fullName,
+          userId: req.user.id,
+          propertyId: property.id,
+          title: property.title,
+          locationText: locationSummary || property.address,
+          monthlyRent: property.monthlyRent.toString(),
+          propertyType: property.propertyType,
+          statusLabel: moderationStatus === 'APPROVED' ? 'ACTIVE & LIVE' : 'PENDING REVIEW',
+        }).catch((emailErr) => {
+          console.error('[PropertyPublishEmailError]', emailErr?.message || emailErr);
+        });
+      }
     }
 
     await createAuditLog({
@@ -1252,6 +1282,30 @@ export const updateProperty = async (
           linkUrl: `/properties/${updated.id}`,
         },
       });
+
+      if (updated.status === 'AVAILABLE' && req.user.email) {
+        const locationSummary = [
+          updated.locality,
+          updated.city,
+          updated.state,
+          updated.postalCode && updated.postalCode !== '000000' ? updated.postalCode : undefined,
+        ]
+          .filter(Boolean)
+          .join(', ');
+        void sendPropertyPublishedEmail({
+          ownerEmail: req.user.email,
+          ownerName: req.user.fullName,
+          userId: req.user.id,
+          propertyId: updated.id,
+          title: updated.title,
+          locationText: locationSummary || updated.address,
+          monthlyRent: updated.monthlyRent.toString(),
+          propertyType: updated.propertyType,
+          statusLabel: 'ACTIVE & LIVE',
+        }).catch((emailErr) => {
+          console.error('[PropertyPublishEmailError]', emailErr?.message || emailErr);
+        });
+      }
     }
 
     await createAuditLog({
@@ -1386,6 +1440,13 @@ export const uploadImagesHandler = async (
       },
     });
   } catch (error) {
+    if (error instanceof PersistentStorageError) {
+      res.status(error.statusCode).json({
+        success: false,
+        message: error.message,
+      });
+      return;
+    }
     next(error);
   }
 };
@@ -1433,9 +1494,36 @@ export const updatePropertyStatus = async (
       where: { id },
       data: {
         status: dbStatus,
+        ...(property.status === 'DRAFT' && dbStatus === 'AVAILABLE'
+          ? { moderationStatus: 'APPROVED' }
+          : {}),
         ...(rejectionReason !== undefined ? { rejectionReason } : {}),
       },
     });
+
+    if (property.status === 'DRAFT' && dbStatus === 'AVAILABLE' && req.user.email) {
+      const locationSummary = [
+        updated.locality,
+        updated.city,
+        updated.state,
+        updated.postalCode && updated.postalCode !== '000000' ? updated.postalCode : undefined,
+      ]
+        .filter(Boolean)
+        .join(', ');
+      void sendPropertyPublishedEmail({
+        ownerEmail: req.user.email,
+        ownerName: req.user.fullName,
+        userId: req.user.id,
+        propertyId: updated.id,
+        title: updated.title,
+        locationText: locationSummary || updated.address,
+        monthlyRent: updated.monthlyRent.toString(),
+        propertyType: updated.propertyType,
+        statusLabel: 'ACTIVE & LIVE',
+      }).catch((err) => {
+        console.error('[PropertyStatusPublishEmailError]', err?.message || err);
+      });
+    }
 
     await createAuditLog({
       req,
@@ -1482,6 +1570,13 @@ export const uploadEnergyBillHandler = async (
       },
     });
   } catch (error) {
+    if (error instanceof PersistentStorageError) {
+      res.status(error.statusCode).json({
+        success: false,
+        message: error.message,
+      });
+      return;
+    }
     next(error);
   }
 };

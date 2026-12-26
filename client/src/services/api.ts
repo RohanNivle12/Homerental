@@ -16,8 +16,11 @@ import {
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
+export const FALLBACK_PROPERTY_IMAGE =
+  'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=800';
+
 export function resolveImageUrl(url?: string | null): string {
-  if (!url) return 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=800';
+  if (!url) return FALLBACK_PROPERTY_IMAGE;
   if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
     return url;
   }
@@ -110,7 +113,16 @@ export const authApi = {
   getMe: () => request<{ user: User; unreadNotifications: number; favoritePropertyIds: string[] }>('/auth/me'),
   forgotPassword: (email: string) => request('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }),
   resetPassword: (data: any) => request('/auth/reset-password', { method: 'POST', body: JSON.stringify(data) }),
-  changePassword: (data: any) => request('/auth/change-password', { method: 'POST', body: JSON.stringify(data) }),
+  changePassword: async (data: any) => {
+    const res = await request<{ token?: string }>('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+    if (res?.token) {
+      localStorage.setItem('hf_token', res.token);
+    }
+    return res;
+  },
   updateProfile: (data: any) => request<{ user: User }>('/auth/profile', { method: 'PATCH', body: JSON.stringify(data) }),
 };
 
@@ -346,6 +358,12 @@ export const adminApi = {
       method: 'PATCH',
     });
   },
+  getEmailDiagnostics: () => request<{ smtp: any; storage: any; recentEmailLogs: any[] }>('/admin/email/status'),
+  sendTestEmail: (to?: string) =>
+    request<{ result: any }>('/admin/email/test', {
+      method: 'POST',
+      body: JSON.stringify(to ? { to } : {}),
+    }),
 };
 
 // User & Common Service

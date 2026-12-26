@@ -1,5 +1,5 @@
-import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { Navbar } from './components/common/Navbar';
 import { Footer } from './components/common/Footer';
@@ -22,9 +22,18 @@ import { OwnerDashboard } from './pages/owner/OwnerDashboard';
 import { CreateListingPage } from './pages/owner/CreateListingPage';
 import { AdminDashboard } from './pages/admin/AdminDashboard';
 
+const ScrollToTop: React.FC = () => {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+};
+
 export const App: React.FC = () => {
   return (
     <BrowserRouter>
+      <ScrollToTop />
       <AuthProvider>
         <div className="min-h-screen flex flex-col bg-gray-50 text-slate-800">
           <Navbar />
@@ -55,21 +64,21 @@ export const App: React.FC = () => {
                 }
               />
 
-              {/* Tenant Protected Routes */}
+              {/* Tenant & Shared Browsing Dashboard Routes (All authenticated users can browse, favorite, inquire, visit) */}
               <Route
                 path="/dashboard/tenant"
                 element={
-                  <ProtectedRoute allowedRoles={['TENANT', 'ADMIN']}>
+                  <ProtectedRoute allowedRoles={['TENANT', 'OWNER', 'ADMIN']}>
                     <TenantDashboard />
                   </ProtectedRoute>
                 }
               />
 
-              {/* Owner Protected Routes */}
+              {/* Owner / Listing Management Routes (Any authenticated user can post & manage their own listings) */}
               <Route
                 path="/dashboard/owner"
                 element={
-                  <ProtectedRoute allowedRoles={['OWNER', 'ADMIN']}>
+                  <ProtectedRoute allowedRoles={['TENANT', 'OWNER', 'ADMIN']}>
                     <OwnerDashboard />
                   </ProtectedRoute>
                 }
@@ -77,7 +86,7 @@ export const App: React.FC = () => {
               <Route
                 path="/dashboard/owner/create-listing"
                 element={
-                  <ProtectedRoute allowedRoles={['OWNER', 'ADMIN']}>
+                  <ProtectedRoute allowedRoles={['TENANT', 'OWNER', 'ADMIN']}>
                     <CreateListingPage />
                   </ProtectedRoute>
                 }
@@ -85,7 +94,7 @@ export const App: React.FC = () => {
               <Route
                 path="/dashboard/owner/edit-listing/:id"
                 element={
-                  <ProtectedRoute allowedRoles={['OWNER', 'ADMIN']}>
+                  <ProtectedRoute allowedRoles={['TENANT', 'OWNER', 'ADMIN']}>
                     <CreateListingPage />
                   </ProtectedRoute>
                 }

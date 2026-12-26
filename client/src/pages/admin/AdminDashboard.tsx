@@ -88,6 +88,10 @@ export const AdminDashboard: React.FC = () => {
   // User search
   const [userSearch, setUserSearch] = useState('');
   const [propertyActionLoadingId, setPropertyActionLoadingId] = useState<string | null>(null);
+  const [emailDiagnostics, setEmailDiagnostics] = useState<{ smtp: any; storage: any; recentEmailLogs: any[] } | null>(null);
+  const [testEmailTo, setTestEmailTo] = useState('');
+  const [testEmailSending, setTestEmailSending] = useState(false);
+  const [testEmailResult, setTestEmailResult] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const setTab = (tab: string) => {
     setSearchParams({ tab });
@@ -117,7 +121,7 @@ export const AdminDashboard: React.FC = () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const [oData, pData, uData, rData, vData, aData, lData, revData, fbData] = await Promise.all([
+      const [oData, pData, uData, rData, vData, aData, lData, revData, fbData, emailDiag] = await Promise.all([
         adminApi.getOverview(),
         adminApi.getProperties({ limit: 50 }),
         adminApi.getUsers({ limit: 50, search: userSearch || undefined }),
@@ -134,6 +138,7 @@ export const AdminDashboard: React.FC = () => {
           endDate: fbEndDate || undefined,
           limit: 50,
         }),
+        adminApi.getEmailDiagnostics().catch(() => null),
       ]);
       setOverview(oData);
       setProperties(pData.properties || []);
@@ -144,6 +149,7 @@ export const AdminDashboard: React.FC = () => {
       setUnverifiedLocations(lData.entries || []);
       setAdminReviews(revData.reviews || []);
       setFeedbacks(fbData.feedbacks || []);
+      if (emailDiag) setEmailDiagnostics(emailDiag);
       await loadDirectory();
     } catch (err: any) {
       console.error('Failed to load admin dashboard:', err);
@@ -473,6 +479,124 @@ export const AdminDashboard: React.FC = () => {
                       <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
                         <div className="text-lg font-black text-slate-900">{overview.locationCounts.pincodes}</div>
                         <div className="text-[11px] font-semibold text-slate-500">PIN Codes</div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Production Email (SMTP) & Persistent Media Storage Diagnostics */}
+                {emailDiagnostics && (
+                  <div className="bg-white p-6 rounded-2xl border border-gray-200 shadow-xs space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <h3 className="text-sm font-extrabold text-slate-900">
+                          SMTP Email & Persistent Image Storage Diagnostics
+                        </h3>
+                        <p className="text-xs text-slate-500">
+                          Live server readiness checks (credentials remain private in backend env).
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="email"
+                          value={testEmailTo}
+                          onChange={(e) => setTestEmailTo(e.target.value)}
+                          placeholder="Optional recipient email..."
+                          className="px-3 py-1.5 rounded-xl border border-gray-200 text-xs focus:outline-none focus:border-blue-500"
+                        />
+                        <button
+                          type="button"
+                          disabled={testEmailSending}
+                          onClick={async () => {
+                            setTestEmailSending(true);
+                            setTestEmailResult(null);
+                            try {
+                              const res: any = await adminApi.sendTestEmail(testEmailTo.trim() || undefined);
+                              setTestEmailResult({
+                                type: 'success',
+                                text: res?.message || 'Test diagnostic email delivered!',
+                              });
+                              const fresh = await adminApi.getEmailDiagnostics().catch(() => null);
+                              if (fresh) setEmailDiagnostics(fresh);
+                            } catch (err: any) {
+                              setTestEmailResult({
+                                type: 'error',
+                                text: err?.message || 'Failed to send test email.',
+                              });
+                            } finally {
+                              setTestEmailSending(false);
+                            }
+                          }}
+                          className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white rounded-xl text-xs font-bold"
+                        >
+                          {testEmailSending ? 'Sending...' : 'Send Test Email'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {testEmailResult && (
+                      <div
+                        className={`p-3 rounded-xl text-xs font-semibold border ${
+                          testEmailResult.type === 'success'
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                            : 'bg-rose-50 border-rose-200 text-rose-800'
+                        }`}
+                      >
+                        {testEmailResult.text}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-slate-800">SMTP Service ({emailDiagnostics.smtp?.host}:{emailDiagnostics.smtp?.port})</span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              emailDiagnostics.smtp?.verified
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : emailDiagnostics.smtp?.configured
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-rose-100 text-rose-800'
+                            }`}
+                          >
+                            {emailDiagnostics.smtp?.verified
+                              ? 'Verified'
+                              : emailDiagnostics.smtp?.configured
+                              ? 'Configured (Unverified)'
+                              : 'Not Configured'}
+                          </span>
+                        </div>
+                        <div className="text-slate-600">{emailDiagnostics.smtp?.statusMessage}</div>
+                        <div className="text-[11px] text-slate-500">
+                          Frontend Link Target: {emailDiagnostics.smtp?.frontendUrl}
+                        </div>
+                      </div>
+
+                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-slate-800">Property Media Storage</span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              emailDiagnostics.storage?.cloudinaryConfigured
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : emailDiagnostics.storage?.persistentRequired
+                                ? 'bg-rose-100 text-rose-800'
+                                : 'bg-blue-100 text-blue-800'
+                            }`}
+                          >
+                            {emailDiagnostics.storage?.cloudinaryConfigured
+                              ? 'Cloudinary Active'
+                              : emailDiagnostics.storage?.persistentRequired
+                              ? 'Cloudinary Missing (Required)'
+                              : 'Local Dev Storage'}
+                          </span>
+                        </div>
+                        <div className="text-slate-600">
+                          Provider: <span className="font-semibold">{emailDiagnostics.storage?.provider}</span>
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          Recent Emails Logged: {emailDiagnostics.recentEmailLogs?.length || 0}
+                        </div>
                       </div>
                     </div>
                   </div>

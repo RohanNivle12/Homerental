@@ -1,9 +1,9 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Heart, MapPin, Bed, Bath, Maximize2, ShieldCheck, Home, Star } from 'lucide-react';
 import { Property } from '../../types';
 import { useAuth } from '../../context/AuthContext';
-import { resolveImageUrl } from '../../services/api';
+import { resolveImageUrl, FALLBACK_PROPERTY_IMAGE } from '../../services/api';
 
 interface PropertyCardProps {
   property: Property;
@@ -18,12 +18,17 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
 }) => {
   const { isFavorite, toggleFavorite, isAuthenticated } = useAuth();
   const favorite = isFavorite(property.id);
+  const [imgError, setImgError] = useState(false);
 
   const rawImage =
     property.images?.find((img) => img.isPrimary)?.url ||
     property.images?.[0]?.url;
 
-  const primaryImage = resolveImageUrl(rawImage);
+  const primaryImage = imgError ? FALLBACK_PROPERTY_IMAGE : resolveImageUrl(rawImage);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [rawImage, property.id]);
 
   const handleFavoriteClick = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -65,6 +70,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
           <img
             src={primaryImage}
             alt={property.title}
+            onError={() => setImgError(true)}
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
             loading="lazy"
           />

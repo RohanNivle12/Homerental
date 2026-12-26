@@ -279,7 +279,7 @@ export const SearchPage: React.FC = () => {
 
       if (page > 1) params.set('page', String(page));
 
-      setSearchParams(params);
+      setSearchParams(params, { replace: true });
       setCurrentPage(page);
     },
     [
@@ -404,7 +404,7 @@ export const SearchPage: React.FC = () => {
     setSortBy('newest');
     setOwnerVerifiedOnly(false);
     setSearchError(null);
-    setSearchParams(new URLSearchParams());
+    setSearchParams(new URLSearchParams(), { replace: true });
   };
 
   const toggleBhk = (bhk: string) => {

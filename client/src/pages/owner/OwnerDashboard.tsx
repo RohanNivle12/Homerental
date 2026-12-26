@@ -24,7 +24,7 @@ import {
   Star,
   Flag,
 } from 'lucide-react';
-import { propertyApi, visitApi, inquiryApi, commonApi, reviewApi, resolveImageUrl } from '../../services/api';
+import { propertyApi, visitApi, inquiryApi, commonApi, reviewApi, resolveImageUrl, FALLBACK_PROPERTY_IMAGE } from '../../services/api';
 import { Property, VisitRequest, Inquiry, PropertyReview } from '../../types';
 import { StarRating } from '../../components/reviews/StarRating';
 import { BrandLogo } from '../../components/common/BrandLogo';
@@ -387,8 +387,14 @@ export const OwnerDashboard: React.FC = () => {
                                 <div className="flex items-center gap-3">
                                   <img
                                     src={resolveImageUrl(prop.images?.[0]?.url)}
+                                    onError={(e) => {
+                                      const img = e.currentTarget;
+                                      if (img.src !== FALLBACK_PROPERTY_IMAGE) {
+                                        img.src = FALLBACK_PROPERTY_IMAGE;
+                                      }
+                                    }}
                                     alt=""
-                                    className="w-12 h-10 rounded-lg object-cover shrink-0"
+                                    className="w-12 h-10 rounded-lg object-cover shrink-0 bg-gray-100"
                                   />
                                   <div>
                                     <Link

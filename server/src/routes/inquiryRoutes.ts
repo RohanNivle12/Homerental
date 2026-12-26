@@ -11,7 +11,7 @@ const router = Router();
 
 router.post('/properties/:propertyId/inquiries', authenticate, createInquiry);
 router.get('/tenant/inquiries', authenticate, getTenantInquiries);
-router.get('/owner/inquiries', authenticate, requireRole('OWNER', 'ADMIN'), getOwnerInquiries);
-router.patch('/inquiries/:id/reply', authenticate, requireRole('OWNER', 'ADMIN'), replyToInquiry);
+router.get('/owner/inquiries', authenticate, requireRole('TENANT', 'OWNER', 'ADMIN'), getOwnerInquiries);
+router.patch('/inquiries/:id/reply', authenticate, requireRole('TENANT', 'OWNER', 'ADMIN'), replyToInquiry);
 
 export default router;

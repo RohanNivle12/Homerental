@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Home, Lock, Eye, EyeOff, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Lock, Eye, EyeOff, CheckCircle2, AlertCircle } from 'lucide-react';
 import { authApi } from '../services/api';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
+import { BrandLogo } from '../components/common/BrandLogo';
 
 export const ResetPasswordPage: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -30,8 +31,8 @@ export const ResetPasswordPage: React.FC = () => {
       return;
     }
 
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters long.');
+    if (password.length < 8 || !/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
+      setError('Password must be at least 8 characters and include uppercase, lowercase, and a number.');
       return;
     }
 
@@ -53,14 +54,9 @@ export const ResetPasswordPage: React.FC = () => {
     <div className="min-h-[80vh] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-gray-50">
       <div className="max-w-md w-full space-y-6">
         <div className="text-center space-y-2">
-          <Link to="/" className="inline-flex items-center gap-2">
-            <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-md">
-              <Home className="w-5 h-5" />
-            </div>
-            <span className="text-2xl font-bold tracking-tight text-slate-900">
-              Home<span className="text-blue-600">Finder</span>
-            </span>
-          </Link>
+          <div className="flex justify-center">
+            <BrandLogo size="lg" surface="light" />
+          </div>
           <h2 className="text-2xl font-extrabold text-slate-900">Set New Password</h2>
         </div>
 

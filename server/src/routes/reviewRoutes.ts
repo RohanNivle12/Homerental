@@ -40,7 +40,7 @@ router.post(
 router.get('/reviews/my', authenticate, getMyReviews);
 
 // Owner review management list
-router.get('/owner/reviews', authenticate, requireRole('OWNER', 'ADMIN'), getOwnerReviews);
+router.get('/owner/reviews', authenticate, requireRole('TENANT', 'OWNER', 'ADMIN'), getOwnerReviews);
 
 // Property review collection endpoints
 router.get('/properties/:propertyId/reviews', optionalAuthenticate, getPropertyReviews);
@@ -50,7 +50,7 @@ router.post('/properties/:propertyId/reviews', authenticate, reviewMutationLimit
 router.patch('/reviews/:reviewId', authenticate, updateReview);
 router.delete('/reviews/:reviewId', authenticate, deleteReview);
 router.post('/reviews/:reviewId/helpful', authenticate, toggleHelpfulReview);
-router.post('/reviews/:reviewId/reply', authenticate, requireRole('OWNER', 'ADMIN'), replyToReview);
+router.post('/reviews/:reviewId/reply', authenticate, requireRole('TENANT', 'OWNER', 'ADMIN'), replyToReview);
 router.post('/reviews/:reviewId/report', authenticate, reviewMutationLimiter, reportReview);
 
 export default router;

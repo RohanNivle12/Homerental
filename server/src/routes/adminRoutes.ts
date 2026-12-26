@@ -21,6 +21,8 @@ import {
   getAdminLocationDirectory,
   createAdminLocation,
   toggleAdminLocationStatus,
+  getEmailDiagnosticsHandler,
+  sendTestEmailHandler,
 } from '../controllers/adminController';
 import { authenticate, requireRole } from '../middleware/authMiddleware';
 
@@ -50,5 +52,7 @@ router.patch('/reviews/:id/moderate', moderateAdminReview);
 router.get('/feedback', getAdminFeedback);
 router.get('/feedback/:id', getAdminFeedbackById);
 router.patch('/feedback/:id', updateAdminFeedback);
+router.get('/email/status', getEmailDiagnosticsHandler);
+router.post('/email/test', sendTestEmailHandler);
 
 export default router;

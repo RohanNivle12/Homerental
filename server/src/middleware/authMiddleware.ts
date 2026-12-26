@@ -59,6 +59,7 @@ export const authenticate = async (
         role: true,
         accountStatus: true,
         avatarUrl: true,
+        tokenVersion: true,
       },
     });
 
@@ -66,6 +67,14 @@ export const authenticate = async (
       res.status(401).json({
         success: false,
         message: 'User account not found.',
+      });
+      return;
+    }
+
+    if ((payload.tokenVersion ?? 0) !== (user.tokenVersion ?? 0)) {
+      res.status(401).json({
+        success: false,
+        message: 'Session is no longer valid after a security update. Please sign in again.',
       });
       return;
     }

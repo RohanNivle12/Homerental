@@ -8,6 +8,7 @@ export interface TokenPayload {
   userId: string;
   role: 'TENANT' | 'OWNER' | 'ADMIN';
   email: string;
+  tokenVersion?: number;
 }
 
 export const signToken = (payload: TokenPayload): string => {

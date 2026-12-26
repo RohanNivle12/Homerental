@@ -5,6 +5,12 @@ import {
   adminModerateReviewSchema,
   adminUpdateFeedbackSchema,
 } from '../validators/reviewFeedbackValidators';
+import {
+  getEmailServiceDiagnostics,
+  verifySmtpConnection,
+  sendAdminTestEmail,
+} from '../services/emailService';
+import { getStorageDiagnostics } from '../config/cloudinary';
 
 export const getAdminOverview = async (
   _req: Request,
@@ -1580,6 +1586,98 @@ export const toggleAdminLocationStatus = async (
       success: true,
       message: `${updated.name} is now ${updated.isActive ? 'active' : 'inactive'}.`,
       data: { location: updated },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getEmailDiagnosticsHandler = async (
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const [smtpVerification, emailDiag, storageDiag, recentEmailLogs] = await Promise.all([
+      verifySmtpConnection(),
+      Promise.resolve(getEmailServiceDiagnostics()),
+      Promise.resolve(getStorageDiagnostics()),
+      prisma.emailLog.findMany({
+        take: 20,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          recipientEmail: true,
+          templateKey: true,
+          subject: true,
+          status: true,
+          errorMessage: true,
+          sentAt: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+
+    res.status(200).json({
+      success: true,
+      data: {
+        smtp: {
+          ...emailDiag,
+          verified: smtpVerification.verified,
+          statusMessage: smtpVerification.message,
+        },
+        storage: storageDiag,
+        recentEmailLogs,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const sendTestEmailHandler = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const targetEmail = (
+      (req.body?.to as string | undefined) ||
+      process.env.ADMIN_EMAIL ||
+      req.user?.email ||
+      ''
+    ).trim();
+
+    if (!targetEmail || !targetEmail.includes('@')) {
+      res.status(400).json({
+        success: false,
+        message: 'A valid recipient email address is required.',
+      });
+      return;
+    }
+
+    const result = await sendAdminTestEmail(targetEmail);
+    if (!result.sent) {
+      res.status(502).json({
+        success: false,
+        message: result.error || 'Failed to send diagnostic email.',
+        data: { result },
+      });
+      return;
+    }
+
+    await createAuditLog({
+      req,
+      action: 'ADMIN_SMTP_TEST_SENT',
+      entityType: 'EMAIL',
+      entityId: result.logId,
+      details: { to: targetEmail, messageId: result.messageId },
+    });
+
+    res.status(200).json({
+      success: true,
+      message: `Diagnostic email sent successfully to ${targetEmail}.`,
+      data: { result },
     });
   } catch (error) {
     next(error);

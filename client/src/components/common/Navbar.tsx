@@ -12,8 +12,9 @@ import {
   ShieldCheck,
   Calendar,
   Heart,
-  CheckCircle,
+  MessageSquare,
   MessageSquarePlus,
+  Building,
   Star,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -94,23 +95,49 @@ export const Navbar: React.FC = () => {
           <BrandLogo size="md" surface="light" />
 
           {/* Desktop Navigation */}
-          <div className="hidden md:flex items-center gap-7">
+          <div className="hidden md:flex items-center gap-6">
             <Link
-              to="/search"
-              className="text-sm font-medium text-slate-600 hover:text-blue-600 flex items-center gap-1.5 transition"
+              to="/"
+              className={`text-sm font-medium flex items-center gap-1.5 transition ${
+                location.pathname === '/'
+                  ? 'text-blue-600 font-semibold'
+                  : 'text-slate-600 hover:text-blue-600'
+              }`}
             >
-              <Search className="w-4 h-4 text-gray-400" />
-              Explore Rentals
+              <Home className="w-4 h-4 text-gray-400" />
+              Home
             </Link>
 
-            {/* Post Property Free CTA */}
-            {(!isAuthenticated || isOwner) && (
+            <Link
+              to="/search"
+              className={`text-sm font-medium flex items-center gap-1.5 transition ${
+                location.pathname === '/search'
+                  ? 'text-blue-600 font-semibold'
+                  : 'text-slate-600 hover:text-blue-600'
+              }`}
+            >
+              <Search className="w-4 h-4 text-gray-400" />
+              Explore Properties
+            </Link>
+
+            {isAuthenticated && (
+              <Link
+                to="/dashboard/owner"
+                className="text-sm font-medium text-slate-600 hover:text-blue-600 flex items-center gap-1.5 transition"
+              >
+                <Building className="w-4 h-4 text-gray-400" />
+                My Properties
+              </Link>
+            )}
+
+            {/* Post Property Free CTA (available to all authenticated users, not restricted to single role) */}
+            {!isAdmin && (
               <Link
                 to={isAuthenticated ? '/dashboard/owner/create-listing' : '/register?role=OWNER'}
                 className="text-sm font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/60 px-3.5 py-1.5 rounded-full flex items-center gap-1.5 transition"
               >
                 <PlusCircle className="w-4 h-4 text-emerald-600" />
-                Post Free Property
+                Post Property
               </Link>
             )}
 
@@ -214,18 +241,60 @@ export const Navbar: React.FC = () => {
 
                       <div className="py-1">
                         <Link
-                          to={getDashboardLink()}
+                          to="/search"
                           className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition"
                         >
-                          <UserIcon className="w-4 h-4 text-gray-400" />
-                          Dashboard
+                          <Search className="w-4 h-4 text-gray-400" />
+                          Explore Properties
+                        </Link>
+                        <Link
+                          to="/dashboard/owner/create-listing"
+                          className="flex items-center gap-2.5 px-4 py-2 text-sm text-emerald-700 font-semibold hover:bg-emerald-50 transition"
+                        >
+                          <PlusCircle className="w-4 h-4 text-emerald-600" />
+                          Post Property
+                        </Link>
+                        <Link
+                          to="/dashboard/owner"
+                          className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition"
+                        >
+                          <Building className="w-4 h-4 text-gray-400" />
+                          My Properties
+                        </Link>
+                        <Link
+                          to="/dashboard/tenant?tab=favorites"
+                          className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition"
+                        >
+                          <Heart className="w-4 h-4 text-gray-400" />
+                          Favorites
+                        </Link>
+                        <Link
+                          to="/dashboard/tenant?tab=inquiries"
+                          className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition"
+                        >
+                          <MessageSquare className="w-4 h-4 text-gray-400" />
+                          Inquiries
+                        </Link>
+                        <Link
+                          to="/dashboard/tenant?tab=visits"
+                          className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition"
+                        >
+                          <Calendar className="w-4 h-4 text-gray-400" />
+                          Scheduled Visits
+                        </Link>
+                        <Link
+                          to="/dashboard/tenant?tab=reviews"
+                          className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition"
+                        >
+                          <Star className="w-4 h-4 text-amber-500" />
+                          My Reviews
                         </Link>
                         <Link
                           to="/account"
                           className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition"
                         >
-                          <ShieldCheck className="w-4 h-4 text-blue-600" />
-                          Account & Profile
+                          <UserIcon className="w-4 h-4 text-blue-600" />
+                          Profile
                         </Link>
                         <Link
                           to="/feedback"
@@ -235,49 +304,13 @@ export const Navbar: React.FC = () => {
                           Feedback & Support
                         </Link>
 
-                        {isTenant && (
-                          <>
-                            <Link
-                              to="/dashboard/tenant?tab=visits"
-                              className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition"
-                            >
-                              <Calendar className="w-4 h-4 text-gray-400" />
-                              My Scheduled Visits
-                            </Link>
-                            <Link
-                              to="/dashboard/tenant?tab=favorites"
-                              className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition"
-                            >
-                              <Heart className="w-4 h-4 text-gray-400" />
-                              Saved Favorites
-                            </Link>
-                            <Link
-                              to="/dashboard/tenant?tab=reviews"
-                              className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition"
-                            >
-                              <Star className="w-4 h-4 text-amber-500" />
-                              My Reviews
-                            </Link>
-                          </>
-                        )}
-
-                        {isOwner && (
-                          <Link
-                            to="/dashboard/owner/create-listing"
-                            className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition"
-                          >
-                            <PlusCircle className="w-4 h-4 text-gray-400" />
-                            Add New Listing
-                          </Link>
-                        )}
-
                         {isAdmin && (
                           <Link
                             to="/dashboard/admin"
-                            className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition"
+                            className="flex items-center gap-2.5 px-4 py-2 text-sm text-rose-700 font-semibold hover:bg-rose-50 transition"
                           >
-                            <ShieldCheck className="w-4 h-4 text-gray-400" />
-                            Admin Moderation
+                            <ShieldCheck className="w-4 h-4 text-rose-600" />
+                            Admin Dashboard
                           </Link>
                         )}
                       </div>
@@ -332,11 +365,18 @@ export const Navbar: React.FC = () => {
             <BrandLogo size="xs" surface="light" />
           </div>
           <Link
+            to="/"
+            className="flex items-center gap-2 text-base font-semibold text-slate-700 p-2 rounded-lg hover:bg-slate-50"
+          >
+            <Home className="w-5 h-5 text-gray-400" />
+            Home
+          </Link>
+          <Link
             to="/search"
             className="flex items-center gap-2 text-base font-semibold text-slate-700 p-2 rounded-lg hover:bg-slate-50"
           >
             <Search className="w-5 h-5 text-gray-400" />
-            Explore Rentals
+            Explore Properties
           </Link>
 
           <Link
@@ -344,24 +384,38 @@ export const Navbar: React.FC = () => {
             className="flex items-center gap-2 text-base font-semibold text-emerald-700 bg-emerald-50 p-2 rounded-lg"
           >
             <PlusCircle className="w-5 h-5 text-emerald-600" />
-            Post Free Property
+            Post Property
           </Link>
 
           {isAuthenticated ? (
-            <div className="border-t border-gray-100 pt-3 space-y-2">
+            <div className="border-t border-gray-100 pt-3 space-y-1.5">
               <Link
-                to={getDashboardLink()}
+                to="/dashboard/owner"
                 className="flex items-center gap-2 text-base font-semibold text-slate-800 p-2 rounded-lg hover:bg-slate-50"
               >
-                <UserIcon className="w-5 h-5 text-gray-400" />
-                My Dashboard ({user?.role})
+                <Building className="w-5 h-5 text-gray-400" />
+                My Properties
+              </Link>
+              <Link
+                to="/dashboard/tenant?tab=favorites"
+                className="flex items-center gap-2 text-base font-semibold text-slate-800 p-2 rounded-lg hover:bg-slate-50"
+              >
+                <Heart className="w-5 h-5 text-gray-400" />
+                Favorites
+              </Link>
+              <Link
+                to="/dashboard/tenant?tab=inquiries"
+                className="flex items-center gap-2 text-base font-semibold text-slate-800 p-2 rounded-lg hover:bg-slate-50"
+              >
+                <MessageSquare className="w-5 h-5 text-gray-400" />
+                Inquiries
               </Link>
               <Link
                 to="/account"
                 className="flex items-center gap-2 text-base font-semibold text-slate-800 p-2 rounded-lg hover:bg-slate-50"
               >
-                <ShieldCheck className="w-5 h-5 text-blue-600" />
-                Account & Profile
+                <UserIcon className="w-5 h-5 text-blue-600" />
+                Profile
               </Link>
               <Link
                 to="/feedback"
@@ -370,6 +424,15 @@ export const Navbar: React.FC = () => {
                 <MessageSquarePlus className="w-5 h-5 text-indigo-600" />
                 Feedback & Support
               </Link>
+              {isAdmin && (
+                <Link
+                  to="/dashboard/admin"
+                  className="flex items-center gap-2 text-base font-semibold text-rose-700 bg-rose-50 p-2 rounded-lg"
+                >
+                  <ShieldCheck className="w-5 h-5 text-rose-600" />
+                  Admin Dashboard
+                </Link>
+              )}
               <button
                 onClick={handleLogout}
                 className="w-full flex items-center gap-2 text-base font-semibold text-rose-600 p-2 rounded-lg hover:bg-rose-50"

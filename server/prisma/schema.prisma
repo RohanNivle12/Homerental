@@ -109,6 +109,7 @@ model User {
   accountStatus   AccountStatus @default(ACTIVE)
   avatarUrl       String?       @db.Text
   emailVerifiedAt DateTime?
+  tokenVersion    Int           @default(0)
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
@@ -689,4 +690,26 @@ model FeedbackAdminNote {
   @@index([feedbackId, createdAt])
   @@index([adminId])
 }
+
+model EmailLog {
+  id             String    @id @default(uuid())
+  recipientEmail String
+  userId         String?
+  propertyId     String?
+  templateKey    String
+  subject        String
+  status         String    @default("PENDING") // PENDING | SENT | FAILED
+  messageId      String?
+  errorMessage   String?   @db.Text
+  attemptCount   Int       @default(1)
+  sentAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([recipientEmail])
+  @@index([userId])
+  @@index([propertyId])
+  @@index([templateKey, propertyId, status])
+  @@index([createdAt])
+}
+
 

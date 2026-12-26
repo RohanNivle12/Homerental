@@ -12,6 +12,10 @@ import {
   updateProfileSchema,
 } from '../validators/authValidators';
 import { createAuditLog } from '../utils/auditLogger';
+import {
+  sendPasswordResetEmail,
+  sendPasswordChangedEmail,
+} from '../services/emailService';
 
 export const register = async (
   req: Request,
@@ -79,6 +83,7 @@ export const register = async (
         role: true,
         accountStatus: true,
         avatarUrl: true,
+        tokenVersion: true,
         createdAt: true,
       },
     });
@@ -99,6 +104,7 @@ export const register = async (
       userId: user.id,
       role: user.role,
       email: user.email,
+      tokenVersion: user.tokenVersion,
     });
     setAuthCookie(res, token);
 
@@ -172,6 +178,7 @@ export const login = async (
       userId: user.id,
       role: user.role,
       email: user.email,
+      tokenVersion: user.tokenVersion,
     });
     setAuthCookie(res, token);
 
@@ -319,27 +326,50 @@ export const forgotPassword = async (
       return;
     }
 
-    // Generate secure random token
+    // Generate secure single-use reset token (stored hashed)
     const rawToken = crypto.randomBytes(32).toString('hex');
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
 
-    await prisma.passwordResetToken.create({
-      data: {
-        userId: user.id,
-        tokenHash,
-        expiresAt,
-      },
-    });
+    await prisma.$transaction([
+      prisma.passwordResetToken.updateMany({
+        where: { userId: user.id, usedAt: null },
+        data: { usedAt: new Date() },
+      }),
+      prisma.passwordResetToken.create({
+        data: {
+          userId: user.id,
+          tokenHash,
+          expiresAt,
+        },
+      }),
+    ]);
 
-    // In local dev without SMTP, log the reset URL clearly
-    const resetUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/reset-password?token=${rawToken}`;
-    console.log(`[PASSWORD RESET LINK]: ${resetUrl}`);
+    const frontendBase = (process.env.FRONTEND_URL || '')
+      .split(',')[0]
+      .trim()
+      .replace(/\/$/, '') ||
+      (process.env.NODE_ENV === 'production'
+        ? 'https://homerental-8s7o.vercel.app'
+        : 'http://localhost:5173');
+    const resetUrl = `${frontendBase}/reset-password?token=${rawToken}`;
+
+    if (process.env.NODE_ENV === 'development') {
+      console.log(`[PASSWORD RESET DEV LINK]: ${resetUrl}`);
+    }
+
+    await sendPasswordResetEmail({
+      userId: user.id,
+      email: user.email,
+      userName: user.fullName,
+      resetUrl,
+      expiryMinutes: 60,
+    });
 
     res.status(200).json({
       success: true,
       message: 'If an account exists with this email, a password reset link has been dispatched.',
-      // In development return token for testing convenience
+      // In development only, include reset link for local testing when SMTP is unconfigured
       ...(process.env.NODE_ENV === 'development' ? { devResetUrl: resetUrl } : {}),
     });
   } catch (error) {
@@ -358,6 +388,9 @@ export const resetPassword = async (
 
     const resetRecord = await prisma.passwordResetToken.findUnique({
       where: { tokenHash },
+      include: {
+        user: { select: { id: true, email: true, fullName: true } },
+      },
     });
 
     if (!resetRecord || resetRecord.usedAt || resetRecord.expiresAt < new Date()) {
@@ -374,13 +407,24 @@ export const resetPassword = async (
     await prisma.$transaction([
       prisma.user.update({
         where: { id: resetRecord.userId },
-        data: { passwordHash },
+        data: {
+          passwordHash,
+          tokenVersion: { increment: 1 },
+        },
       }),
-      prisma.passwordResetToken.update({
-        where: { id: resetRecord.id },
+      prisma.passwordResetToken.updateMany({
+        where: { userId: resetRecord.userId, usedAt: null },
         data: { usedAt: new Date() },
       }),
     ]);
+
+    void sendPasswordChangedEmail({
+      userId: resetRecord.user.id,
+      email: resetRecord.user.email,
+      userName: resetRecord.user.fullName,
+    }).catch((err) => {
+      console.error('[PasswordChangedEmailError]', err?.message || err);
+    });
 
     res.status(200).json({
       success: true,
@@ -425,14 +469,35 @@ export const changePassword = async (
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(newPassword, salt);
 
-    await prisma.user.update({
+    const updatedUser = await prisma.user.update({
       where: { id: user.id },
-      data: { passwordHash },
+      data: {
+        passwordHash,
+        tokenVersion: { increment: 1 },
+      },
+      select: { id: true, role: true, email: true, fullName: true, tokenVersion: true },
+    });
+
+    const freshToken = signToken({
+      userId: updatedUser.id,
+      role: updatedUser.role,
+      email: updatedUser.email,
+      tokenVersion: updatedUser.tokenVersion,
+    });
+    setAuthCookie(res, freshToken);
+
+    void sendPasswordChangedEmail({
+      userId: updatedUser.id,
+      email: updatedUser.email,
+      userName: updatedUser.fullName,
+    }).catch((err) => {
+      console.error('[PasswordChangedEmailError]', err?.message || err);
     });
 
     res.status(200).json({
       success: true,
       message: 'Password updated successfully.',
+      data: { token: freshToken },
     });
   } catch (error) {
     next(error);

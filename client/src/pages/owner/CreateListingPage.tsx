@@ -17,7 +17,7 @@ import {
   FileText,
   RefreshCw,
 } from 'lucide-react';
-import { propertyApi, commonApi } from '../../services/api';
+import { propertyApi, commonApi, resolveImageUrl, FALLBACK_PROPERTY_IMAGE } from '../../services/api';
 import { LocationPicker } from '../../components/map/LocationPicker';
 import {
   CascadingLocationSelector,
@@ -223,23 +223,44 @@ export const CreateListingPage: React.FC = () => {
   };
 
   const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!e.target.files) return;
+    if (!e.target.files || e.target.files.length === 0) return;
     const files = Array.from(e.target.files);
-    setImageFiles((prev) => [...prev, ...files]);
+    e.target.value = '';
 
-    const newPreviews = files.map((file) => URL.createObjectURL(file));
-    setImagePreviews((prev) => [...prev, ...newPreviews]);
+    const validTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'];
+    const invalidFile = files.find((f) => !validTypes.includes(f.type));
+    if (invalidFile) {
+      setError(`Unsupported file format (${invalidFile.name}). Please upload JPG, PNG, or WebP images.`);
+      return;
+    }
 
-    // Upload to server
+    const oversizedFile = files.find((f) => f.size > 5 * 1024 * 1024);
+    if (oversizedFile) {
+      setError(`File "${oversizedFile.name}" exceeds the 5MB limit.`);
+      return;
+    }
+
+    if (imageUrls.length + files.length > 10) {
+      setError('You can upload a maximum of 10 photos per property.');
+      return;
+    }
+
+    // Upload to server / persistent cloud storage
     setError(null);
     setUploadingImages(true);
     try {
       const res = await propertyApi.uploadImages(files);
-      if (res.images) {
-        setImageUrls((prev) => [...prev, ...res.images.map((img) => img.url)]);
+      if (res.images && res.images.length > 0) {
+        const uploadedUrls = res.images.map((img) => img.url);
+        setImageFiles((prev) => [...prev, ...files]);
+        setImagePreviews((prev) => [...prev, ...uploadedUrls]);
+        setImageUrls((prev) => [...prev, ...uploadedUrls]);
       }
     } catch (err: any) {
-      setError(err?.message || 'Image upload failed. Please check file format/size (JPG, PNG, WebP max 5MB) and try again.');
+      setError(
+        err?.message ||
+          'Image upload failed. Please verify image format/size (JPG, PNG, WebP max 5MB) and persistent storage availability.'
+      );
     } finally {
       setUploadingImages(false);
     }
@@ -1331,8 +1352,18 @@ export const CreateListingPage: React.FC = () => {
                 {imageUrls.length > 0 && (
                   <div className="grid grid-cols-3 sm:grid-cols-4 gap-3 pt-2">
                     {imageUrls.map((url, i) => (
-                      <div key={i} className="relative aspect-video rounded-xl overflow-hidden border border-gray-200">
-                        <img src={url} alt="" className="w-full h-full object-cover" />
+                      <div key={i} className="relative aspect-video rounded-xl overflow-hidden border border-gray-200 bg-gray-100">
+                        <img
+                          src={resolveImageUrl(url)}
+                          onError={(e) => {
+                            const img = e.currentTarget;
+                            if (img.src !== FALLBACK_PROPERTY_IMAGE) {
+                              img.src = FALLBACK_PROPERTY_IMAGE;
+                            }
+                          }}
+                          alt={`Property photo ${i + 1}`}
+                          className="w-full h-full object-cover"
+                        />
                         <button
                           type="button"
                           onClick={() => setImageUrls((prev) => prev.filter((_, idx) => idx !== i))}
