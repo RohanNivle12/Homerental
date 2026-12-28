@@ -398,5 +398,105 @@ describe('HomeFinder — Persistent Images, Home/Explore Sync, Dual Browse+Post,
       expect(diag.message).toContain('Render Free Web Services block outbound SMTP ports 25, 465, and 587');
       expect(diag.message).toContain('BREVO_API_KEY');
     });
+
+    it('sends automatic emails via Resend API on property publish and password reset', async () => {
+      const resendPayloads: any[] = [];
+      const originalFetch = global.fetch;
+      let resendPropId = '';
+
+      process.env.RESEND_API_KEY = 're_test_resend_key_123';
+      process.env.EMAIL_FROM = 'HomeFinder <golurohan2004@gmail.com>';
+      delete process.env.BREVO_API_KEY;
+      delete process.env.RESEND_FROM_EMAIL;
+
+      global.fetch = vi.fn().mockImplementation(async (url: string, init: any) => {
+        if (String(url).includes('/emails')) {
+          resendPayloads.push(JSON.parse(init.body));
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ id: `re_msg_${resendPayloads.length}` }),
+          };
+        }
+        return { ok: true, status: 200, json: async () => ({ data: [] }) };
+      }) as any;
+
+      try {
+        // Re-login after test C invalidated prior tenant sessions via tokenVersion bump
+        const reLoginRes = await request(app)
+          .post('/api/auth/login')
+          .send({ emailOrPhone: tenantEmail, password: 'NewPassword@456' });
+        expect(reLoginRes.status).toBe(200);
+        const freshTenantCookie = reLoginRes.headers['set-cookie']?.[0] || '';
+
+        // 1. Property creation automatically dispatches confirmation email via Resend
+        const pubRes = await request(app)
+          .post('/api/properties')
+          .set('Cookie', freshTenantCookie)
+          .send({
+            title: 'Resend Auto Confirm Villa',
+            description: 'Published via Resend automated trigger check',
+            propertyType: 'VILLA',
+            address: '99 Station Road',
+            locality: 'CIDCO',
+            city: 'Nanded',
+            state: 'Maharashtra',
+            postalCode: '431603',
+            latitude: 19.15,
+            longitude: 77.31,
+            monthlyRent: 22000,
+            securityDeposit: 50000,
+            bedrooms: 3,
+            bathrooms: 2,
+            area: 1450,
+            furnishing: 'FURNISHED',
+            status: 'AVAILABLE',
+            imageUrls: ['https://res.cloudinary.com/demo/image/upload/sample.jpg'],
+          });
+
+        expect(pubRes.status).toBe(201);
+        resendPropId = pubRes.body.data.property.id;
+
+        await vi.waitFor(
+          () => {
+            expect(resendPayloads.some((p) => p.subject.includes('Resend Auto Confirm Villa'))).toBe(true);
+          },
+          { timeout: 3000, interval: 50 }
+        );
+
+        const propEmail = resendPayloads.find((p) => p.subject.includes('Resend Auto Confirm Villa'));
+        expect(propEmail.to).toEqual([tenantEmail]);
+        // Must avoid unverified consumer gmail.com sender by defaulting to onboarding@resend.dev + reply_to
+        expect(propEmail.from).toBe('HomeFinder <onboarding@resend.dev>');
+        expect(propEmail.reply_to).toBe('golurohan2004@gmail.com');
+        expect(propEmail.html).toContain('22,000');
+
+        // 2. Password reset request automatically dispatches reset email via Resend with verified custom RESEND_FROM_EMAIL
+        process.env.RESEND_FROM_EMAIL = 'HomeFinder <noreply@homefinder.app>';
+        const forgotRes = await request(app)
+          .post('/api/auth/forgot-password')
+          .send({ email: tenantEmail });
+        expect(forgotRes.status).toBe(200);
+
+        const resetEmail = resendPayloads.find((p) => p.subject.includes('Reset Your HomeFinder Password'));
+        expect(resetEmail).toBeDefined();
+        expect(resetEmail.from).toBe('HomeFinder <noreply@homefinder.app>');
+        expect(resetEmail.to).toEqual([tenantEmail]);
+        expect(resetEmail.text).toContain('/reset-password?token=');
+
+        const logCount = await prisma.emailLog.count({
+          where: { propertyId: resendPropId, templateKey: 'PROPERTY_PUBLISHED', status: 'SENT' },
+        });
+        expect(logCount).toBe(1);
+      } finally {
+        delete process.env.RESEND_API_KEY;
+        delete process.env.RESEND_FROM_EMAIL;
+        global.fetch = originalFetch;
+        if (resendPropId) {
+          await prisma.emailLog.deleteMany({ where: { propertyId: resendPropId } }).catch(() => {});
+          await prisma.property.deleteMany({ where: { id: resendPropId } }).catch(() => {});
+        }
+      }
+    });
   });
 });

@@ -56,8 +56,8 @@ function isSmtpConfigured(): boolean {
 }
 
 export function getActiveEmailProvider(): EmailTransportProvider {
-  if (isRealValue(process.env.BREVO_API_KEY)) return 'brevo_https';
   if (isRealValue(process.env.RESEND_API_KEY)) return 'resend_https';
+  if (isRealValue(process.env.BREVO_API_KEY)) return 'brevo_https';
   if (isSmtpConfigured()) return 'smtp';
   return 'none';
 }
@@ -184,6 +184,52 @@ async function sendViaBrevoHttps(params: {
   return { messageId: body?.messageId };
 }
 
+const PUBLIC_CONSUMER_DOMAINS = new Set([
+  'gmail.com',
+  'googlemail.com',
+  'yahoo.com',
+  'outlook.com',
+  'hotmail.com',
+  'live.com',
+  'icloud.com',
+]);
+
+function resolveResendSender(): { from: string; replyTo?: string; isOnboarding: boolean } {
+  const explicitResendFrom = isRealValue(process.env.RESEND_FROM_EMAIL)
+    ? process.env.RESEND_FROM_EMAIL!.trim()
+    : '';
+  const fallbackIdentity = parseFromIdentity();
+
+  if (explicitResendFrom) {
+    return {
+      from: explicitResendFrom.includes('@') ? explicitResendFrom : `HomeFinder <onboarding@resend.dev>`,
+      replyTo: fallbackIdentity.email.includes('@') && !fallbackIdentity.email.endsWith('.local')
+        ? fallbackIdentity.email
+        : undefined,
+      isOnboarding: explicitResendFrom.toLowerCase().includes('onboarding@resend.dev'),
+    };
+  }
+
+  const domain = (fallbackIdentity.email.split('@')[1] || '').toLowerCase();
+  if (domain && !domain.endsWith('.local') && !PUBLIC_CONSUMER_DOMAINS.has(domain)) {
+    return {
+      from: fallbackIdentity.formatted,
+      isOnboarding: domain === 'resend.dev',
+    };
+  }
+
+  // Consumer domains (e.g. gmail.com) are rejected by Resend unless custom domain is verified;
+  // fall back safely to Resend's onboarding sender with reply_to pointing to the configured contact email.
+  return {
+    from: 'HomeFinder <onboarding@resend.dev>',
+    replyTo:
+      fallbackIdentity.email.includes('@') && !fallbackIdentity.email.endsWith('.local')
+        ? fallbackIdentity.email
+        : undefined,
+    isOnboarding: true,
+  };
+}
+
 async function sendViaResendHttps(params: {
   to: string;
   subject: string;
@@ -191,7 +237,18 @@ async function sendViaResendHttps(params: {
   text: string;
 }): Promise<{ messageId?: string }> {
   const apiKey = process.env.RESEND_API_KEY!.trim();
-  const sender = parseFromIdentity();
+  const sender = resolveResendSender();
+
+  const payload: Record<string, any> = {
+    from: sender.from,
+    to: [params.to],
+    subject: params.subject,
+    html: params.html,
+    text: params.text,
+  };
+  if (sender.replyTo) {
+    payload.reply_to = sender.replyTo;
+  }
 
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -199,13 +256,7 @@ async function sendViaResendHttps(params: {
       'content-type': 'application/json',
       Authorization: `Bearer ${apiKey}`,
     },
-    body: JSON.stringify({
-      from: sender.formatted,
-      to: [params.to],
-      subject: params.subject,
-      html: params.html,
-      text: params.text,
-    }),
+    body: JSON.stringify(payload),
   });
 
   const body: any = await res.json().catch(() => ({}));
@@ -262,14 +313,57 @@ export async function verifySmtpConnection(): Promise<{
   }
 
   if (diag.provider === 'resend_https') {
-    return {
-      configured: true,
-      verified: true,
-      provider: 'resend_https',
-      host: 'api.resend.com',
-      port: 443,
-      message: 'Resend HTTPS email API configured (port 443).',
-    };
+    const sender = resolveResendSender();
+    try {
+      const res = await fetch('https://api.resend.com/domains', {
+        headers: {
+          Authorization: `Bearer ${process.env.RESEND_API_KEY!.trim()}`,
+        },
+      });
+
+      if (res.status === 401) {
+        return {
+          configured: true,
+          verified: false,
+          provider: 'resend_https',
+          host: 'api.resend.com',
+          port: 443,
+          message: 'Resend API key is invalid or unauthorized.',
+        };
+      }
+
+      if (res.ok || res.status === 403) {
+        return {
+          configured: true,
+          verified: true,
+          provider: 'resend_https',
+          host: 'api.resend.com',
+          port: 443,
+          message: sender.isOnboarding
+            ? 'Resend HTTPS API active (port 443) using onboarding@resend.dev; set RESEND_FROM_EMAIL to a verified domain to email all users.'
+            : `Resend HTTPS API verified (port 443) sending from ${sender.from}.`,
+        };
+      }
+
+      const errBody: any = await res.json().catch(() => ({}));
+      return {
+        configured: true,
+        verified: false,
+        provider: 'resend_https',
+        host: 'api.resend.com',
+        port: 443,
+        message: errBody?.message || `Resend API check returned HTTP ${res.status}.`,
+      };
+    } catch (err: any) {
+      return {
+        configured: true,
+        verified: false,
+        provider: 'resend_https',
+        host: 'api.resend.com',
+        port: 443,
+        message: err?.message || 'Failed to reach Resend HTTPS API.',
+      };
+    }
   }
 
   if (!diag.configured) {
