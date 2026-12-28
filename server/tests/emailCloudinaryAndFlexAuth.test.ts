@@ -298,9 +298,15 @@ describe('HomeFinder — Persistent Images, Home/Explore Sync, Dual Browse+Post,
       expect(resetRes.status).toBe(200);
       expect(resetRes.body.success).toBe(true);
 
-      await new Promise((r) => setTimeout(r, 100));
-      const changedMail = sentMessages.find((m) => m.to === tenantEmail && m.subject.includes('Password Was Updated'));
-      expect(changedMail).toBeDefined();
+      await vi.waitFor(
+        () => {
+          const changedMail = sentMessages.find(
+            (m) => m.to === tenantEmail && m.subject.includes('Password Was Updated')
+          );
+          expect(changedMail).toBeDefined();
+        },
+        { timeout: 3000, interval: 50 }
+      );
 
       // 4. Token cannot be reused
       const reuseRes = await request(app)
@@ -323,6 +329,74 @@ describe('HomeFinder — Persistent Images, Home/Explore Sync, Dual Browse+Post,
         .post('/api/auth/login')
         .send({ emailOrPhone: tenantEmail, password: newPassword });
       expect(loginNewRes.status).toBe(200);
+    });
+  });
+
+  describe('D. Boolean Query Coercion & Render HTTPS Email Regression Fixes', () => {
+    it('does not treat ownerVerifiedOnly=false or includeRented=false as true on /api/properties', async () => {
+      // Unverified owner property must appear when ownerVerifiedOnly=false and includeRented=false
+      const exploreFalseParams = await request(app).get(
+        '/api/properties?status=AVAILABLE&includeRented=false&sortBy=newest&ownerVerifiedOnly=false&page=1&limit=20'
+      );
+      expect(exploreFalseParams.status).toBe(200);
+      expect(
+        exploreFalseParams.body.data.properties.some((p: any) => p.id === createdByTenantPropId)
+      ).toBe(true);
+
+      // Rented properties must stay excluded when includeRented=false
+      const hasRented = exploreFalseParams.body.data.properties.some((p: any) => p.status === 'RENTED');
+      expect(hasRented).toBe(false);
+
+      // Explicit ownerVerifiedOnly=true must exclude unverified-owner property
+      const exploreTrueParam = await request(app).get(
+        '/api/properties?status=AVAILABLE&ownerVerifiedOnly=true&limit=20'
+      );
+      expect(exploreTrueParam.status).toBe(200);
+      expect(
+        exploreTrueParam.body.data.properties.some((p: any) => p.id === createdByTenantPropId)
+      ).toBe(false);
+    });
+
+    it('supports Brevo HTTPS port-443 email delivery and formats SMTP timeout diagnostics cleanly', async () => {
+      // 1. Test Brevo HTTPS transport when BREVO_API_KEY is configured
+      process.env.BREVO_API_KEY = 'xkeysib-test-brevo-key';
+      const originalFetch = global.fetch;
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 201,
+        json: async () => ({ messageId: '<brevo-https-123@brevo.com>' }),
+      } as any);
+
+      try {
+        const { sendAdminTestEmail, verifySmtpConnection } = await import('../src/services/emailService');
+        const sentRes = await sendAdminTestEmail('verified_user@test.local');
+        expect(sentRes.sent).toBe(true);
+        expect(sentRes.messageId).toBe('<brevo-https-123@brevo.com>');
+
+        const verifyRes = await verifySmtpConnection();
+        expect(verifyRes.verified).toBe(true);
+        expect(verifyRes.provider).toBe('brevo_https');
+      } finally {
+        delete process.env.BREVO_API_KEY;
+        global.fetch = originalFetch;
+      }
+
+      // 2. Test SMTP timeout error guidance when Render blocks outbound SMTP ports
+      _resetEmailTransporterForTest();
+      process.env.EMAIL_HOST = 'smtp.gmail.com';
+      process.env.EMAIL_PORT = '587';
+      process.env.EMAIL_USER = 'golurohan2004@gmail.com';
+      process.env.EMAIL_PASSWORD = 'fake-app-password';
+
+      vi.spyOn(nodemailer, 'createTransport').mockReturnValue({
+        verify: vi.fn().mockRejectedValue(new Error('Connection timeout')),
+      } as any);
+
+      const { verifySmtpConnection } = await import('../src/services/emailService');
+      const diag = await verifySmtpConnection();
+      expect(diag.verified).toBe(false);
+      expect(diag.message).toContain('Render Free Web Services block outbound SMTP ports 25, 465, and 587');
+      expect(diag.message).toContain('BREVO_API_KEY');
     });
   });
 });

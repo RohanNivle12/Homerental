@@ -351,9 +351,9 @@ export const SearchPage: React.FC = () => {
       status:
         (searchParams.get('status') as any) ||
         (searchParams.get('includeRented') === 'true' ? 'ALL' : 'AVAILABLE'),
-      includeRented: searchParams.get('includeRented') === 'true',
+      includeRented: searchParams.get('includeRented') === 'true' ? true : undefined,
       sortBy: (searchParams.get('sortBy') as any) || 'newest',
-      ownerVerifiedOnly: searchParams.get('ownerVerifiedOnly') === 'true',
+      ownerVerifiedOnly: searchParams.get('ownerVerifiedOnly') === 'true' ? true : undefined,
       page: searchParams.get('page') ? Number(searchParams.get('page')) : 1,
       limit: 12,
     };

@@ -13,6 +13,20 @@ const optionalManualName = z
   .nullable()
   .transform((v) => (v && v.trim() ? v.trim().replace(/\s+/g, ' ') : undefined));
 
+function parseBooleanInput(val: unknown): boolean | undefined {
+  if (typeof val === 'boolean') return val;
+  if (typeof val === 'string') {
+    const normalized = val.trim().toLowerCase();
+    if (normalized === 'true' || normalized === '1' || normalized === 'yes') return true;
+    if (normalized === 'false' || normalized === '0' || normalized === '' || normalized === 'no') return false;
+  }
+  if (typeof val === 'number') return val !== 0;
+  return undefined;
+}
+
+const optionalBool = z.preprocess(parseBooleanInput, z.boolean().optional());
+const boolDefaultFalse = z.preprocess(parseBooleanInput, z.boolean().optional().default(false));
+
 export const createPropertySchema = z
   .object({
     title: z.string().trim().min(1, 'Property title is required').max(150, 'Title cannot exceed 150 characters'),
@@ -63,11 +77,11 @@ export const createPropertySchema = z
     accommodationType: z.string().optional().nullable(),
     pgSharingType: z.string().optional().nullable(),
     pgGender: z.string().optional().nullable(),
-    pgFoodIncluded: z.coerce.boolean().optional().default(false),
+    pgFoodIncluded: boolDefaultFalse,
     pgFoodType: z.string().optional().nullable(),
     pgTotalBeds: z.coerce.number().int().min(1).max(500).optional().nullable(),
     pgAvailableBeds: z.coerce.number().int().min(0).max(500).optional().nullable(),
-    pgAttachedBathroom: z.coerce.boolean().optional().default(false),
+    pgAttachedBathroom: boolDefaultFalse,
     pgRules: z.string().optional().nullable(),
   })
   .superRefine((val, ctx) => {
@@ -132,11 +146,11 @@ export const draftPropertySchema = z.object({
   accommodationType: z.string().optional().nullable(),
   pgSharingType: z.string().optional().nullable(),
   pgGender: z.string().optional().nullable(),
-  pgFoodIncluded: z.coerce.boolean().optional().default(false),
+  pgFoodIncluded: boolDefaultFalse,
   pgFoodType: z.string().optional().nullable(),
   pgTotalBeds: z.coerce.number().int().min(1).max(500).optional().nullable(),
   pgAvailableBeds: z.coerce.number().int().min(0).max(500).optional().nullable(),
-  pgAttachedBathroom: z.coerce.boolean().optional().default(false),
+  pgAttachedBathroom: boolDefaultFalse,
   pgRules: z.string().optional().nullable(),
 });
 
@@ -171,15 +185,15 @@ export const propertyQuerySchema = z.object({
   accommodationType: z.string().optional(),
   pgGender: z.string().optional(),
   pgSharingType: z.string().optional(),
-  pgFoodIncluded: z.coerce.boolean().optional(),
+  pgFoodIncluded: optionalBool,
   furnishing: z.string().optional(),
   amenities: z.string().optional(), // Comma separated amenity names or IDs
   status: z.enum(['AVAILABLE', 'RENTED', 'ALL']).optional().default('AVAILABLE'),
-  includeRented: z.coerce.boolean().optional().default(false),
+  includeRented: boolDefaultFalse,
   sortBy: z.enum(['newest', 'rent_asc', 'rent_desc', 'area_desc']).optional().default('newest'),
   page: z.coerce.number().int().min(1).optional().default(1),
   limit: z.coerce.number().int().min(1).max(100).optional().default(12),
-  ownerVerifiedOnly: z.coerce.boolean().optional().default(false),
+  ownerVerifiedOnly: boolDefaultFalse,
 });
 
 export const mapQuerySchema = z.object({
@@ -199,7 +213,7 @@ export const mapQuerySchema = z.object({
   localityId: optionalLocationId,
   pgGender: z.string().optional(),
   pgSharingType: z.string().optional(),
-  pgFoodIncluded: z.coerce.boolean().optional(),
+  pgFoodIncluded: optionalBool,
 });
 
 export const radiusQuerySchema = z.object({

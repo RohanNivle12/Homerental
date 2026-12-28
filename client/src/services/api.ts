@@ -60,28 +60,49 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const response = await fetch(url, {
-    ...options,
-    headers,
-    credentials: 'include', // Always send and receive HTTP-only cookies
-  });
+  const method = (options.method || 'GET').toUpperCase();
+  const maxAttempts = method === 'GET' ? 2 : 1;
 
-  const text = await response.text();
-  let json: any = {};
-  if (text) {
-    try {
-      json = JSON.parse(text);
-    } catch (e) {
-      json = { message: text };
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const response = await fetch(url, {
+      ...options,
+      headers,
+      credentials: 'include', // Always send and receive HTTP-only cookies
+    });
+
+    if (
+      attempt < maxAttempts &&
+      [502, 503, 504].includes(response.status) &&
+      !options.signal?.aborted
+    ) {
+      await new Promise((r) => setTimeout(r, 1500));
+      continue;
     }
+
+    const text = await response.text();
+    let json: any = {};
+    const looksLikeHtml =
+      text.trimStart().startsWith('<!DOCTYPE') || text.trimStart().startsWith('<html');
+
+    if (text && !looksLikeHtml) {
+      try {
+        json = JSON.parse(text);
+      } catch (e) {
+        json = { message: text };
+      }
+    }
+
+    if (!response.ok) {
+      const errorMsg = looksLikeHtml
+        ? `Server is waking up or temporarily unavailable (HTTP ${response.status}). Please retry in a few seconds.`
+        : json.message || json.errors?.[0]?.message || `Request failed with status ${response.status}`;
+      throw new ApiError(errorMsg, response.status, json);
+    }
+
+    return json.data !== undefined ? json.data : json;
   }
 
-  if (!response.ok) {
-    const errorMsg = json.message || json.errors?.[0]?.message || `Request failed with status ${response.status}`;
-    throw new ApiError(errorMsg, response.status, json);
-  }
-
-  return json.data !== undefined ? json.data : json;
+  throw new ApiError('Request failed after retry', 503);
 }
 
 // Authentication Service

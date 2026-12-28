@@ -549,7 +549,13 @@ export const AdminDashboard: React.FC = () => {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                       <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
                         <div className="flex items-center justify-between">
-                          <span className="font-bold text-slate-800">SMTP Service ({emailDiagnostics.smtp?.host}:{emailDiagnostics.smtp?.port})</span>
+                          <span className="font-bold text-slate-800">
+                            Email Transport ({emailDiagnostics.smtp?.provider === 'brevo_https'
+                              ? 'Brevo HTTPS'
+                              : emailDiagnostics.smtp?.provider === 'resend_https'
+                              ? 'Resend HTTPS'
+                              : `${emailDiagnostics.smtp?.host}:${emailDiagnostics.smtp?.port}`})
+                          </span>
                           <span
                             className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                               emailDiagnostics.smtp?.verified
